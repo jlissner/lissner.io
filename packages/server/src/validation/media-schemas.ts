@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { timeZoneSchema } from "./time-zone.js";
 
 export const mediaIdParamSchema = z.object({
   id: z.string().min(1),
@@ -14,6 +15,12 @@ export const mediaListQuerySchema = z.object({
   offset: z.coerce.number().int().min(0).default(0),
   personId: z.coerce.number().int().positive().optional(),
   sortBy: z.enum(["uploaded", "taken"]).default("taken"),
+});
+
+export const mediaTimelineDaysQuerySchema = z.object({
+  personId: z.coerce.number().int().positive().optional(),
+  sortBy: z.enum(["uploaded", "taken"]).default("taken"),
+  tz: timeZoneSchema,
 });
 
 export const uploadCheckNamesBodySchema = z.object({

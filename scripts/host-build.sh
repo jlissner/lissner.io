@@ -128,6 +128,9 @@ WORKSPACE_MANIFESTS=(
 
 fingerprint_api() {
   hash_paths \
+    config/docker.npmrc \
+    config/docker-apt-timeouts.conf \
+    config/docker-npm-ci.sh \
     packages/server/Dockerfile \
     "${WORKSPACE_MANIFESTS[@]}" \
     packages/shared/dist \
@@ -136,6 +139,8 @@ fingerprint_api() {
 
 fingerprint_graphql() {
   hash_paths \
+    config/docker.npmrc \
+    config/docker-npm-ci.sh \
     packages/graphql/Dockerfile \
     "${WORKSPACE_MANIFESTS[@]}" \
     packages/shared/dist \

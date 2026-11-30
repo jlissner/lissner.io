@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { buildGalleryRows, rowIndexForMonth } from "./lib/gallery-rows";
 import {
   MEDIA_URL_QUERY_KEY,
   parseMediaIdFromSearchString,
@@ -47,7 +48,21 @@ describe("Gherkin: Home media gallery and viewer (features/media/home-gallery.fe
     "Scenario: Bulk download saves each selected file — see packages/pics/src/features/media/lib/download-media-file.test.ts",
   );
 
-  it.todo(
-    "Scenario: Timeline navigation on wide layout — see packages/pics/src/features/media/components/TimelineScrubber.tsx",
-  );
+  describe("Scenario: Timeline navigation on wide layout", () => {
+    it("scroll target row is the month header from the day manifest", () => {
+      const rows = buildGalleryRows(
+        [
+          { day: "2024-03-15", count: 2 },
+          { day: "2024-02-01", count: 1 },
+        ],
+        3,
+      );
+      const march = rowIndexForMonth(rows, "2024-03");
+      const feb = rowIndexForMonth(rows, "2024-02");
+      expect(march).toBe(0);
+      expect(feb).toBeGreaterThan(0);
+      expect(rows[march]?.kind).toBe("header");
+      expect(rows[feb]?.kind).toBe("header");
+    });
+  });
 });

@@ -1,12 +1,15 @@
 import { ApiError, apiFetch, apiJson } from "@/api";
 import {
   MediaDetailsApiResponse,
+  MediaListQueryResponse,
   MediaPatchRequest,
   MediaTagsBulkAddRequest,
   MediaTagsBulkAddResponse,
   MediaTagsListResponse,
   MediaTagsPutRequest,
+  TimelineDaysResponse,
 } from "@lissner/shared";
+import type { GalleryScope } from "./lib/gallery-scope";
 import {
   FaceBox,
   TaggedFace,
@@ -28,6 +31,42 @@ export function getMediaDetails(
   mediaId: string,
 ): Promise<MediaDetailsApiResponse> {
   return apiJson<MediaDetailsApiResponse>(`/media/${mediaId}/details`);
+}
+
+/** The server buckets days in this zone so its counts match the days we render. */
+function browserTimeZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+}
+
+function galleryScopeParams(scope: GalleryScope): URLSearchParams {
+  const params = new URLSearchParams({ sortBy: scope.sortBy });
+  if (scope.mode === "search") {
+    params.set("q", scope.q);
+  } else if (scope.personId != null) {
+    params.set("personId", String(scope.personId));
+  }
+  return params;
+}
+
+export function getGalleryTimelineDays(
+  scope: GalleryScope,
+): Promise<TimelineDaysResponse> {
+  const params = galleryScopeParams(scope);
+  params.set("tz", browserTimeZone());
+  const path = scope.mode === "search" ? "/search" : "/media";
+  return apiJson<TimelineDaysResponse>(`${path}/timeline/days?${params}`);
+}
+
+export function getGalleryPage(
+  scope: GalleryScope,
+  offset: number,
+  limit: number,
+): Promise<MediaListQueryResponse> {
+  const params = galleryScopeParams(scope);
+  params.set("offset", String(offset));
+  params.set("limit", String(limit));
+  const path = scope.mode === "search" ? "/search" : "/media";
+  return apiJson<MediaListQueryResponse>(`${path}?${params}`);
 }
 
 export function listMediaTags(): Promise<MediaTagsListResponse> {

@@ -6,20 +6,15 @@ import {
   useState,
   type RefObject,
 } from "react";
-import { apiJson } from "@/api";
-import {
-  SearchTimelineOffsetResponse,
-  SearchTimelineResponse,
-} from "@lissner/shared";
 import { useMatchMaxWidth } from "../hooks/use-match-max-width";
 
 interface TimelineScrubberProps {
   sortBy: "uploaded" | "taken";
   setSortBy: (v: "uploaded" | "taken") => void;
   scrollContainerRef: RefObject<HTMLElement | null>;
-  onJumpToMonth: (offset: number) => void;
-  /** When set, timeline reflects the full search result set (not just loaded pages). */
-  searchQuery?: string | null;
+  /** Distinct `YYYY-MM` keys for the whole result set, newest first. */
+  months: string[];
+  onJumpToMonth: (monthKey: string) => void;
 }
 
 const SHORT_MONTHS = [
@@ -58,10 +53,9 @@ export function TimelineScrubber({
   sortBy,
   setSortBy,
   scrollContainerRef,
+  months,
   onJumpToMonth,
-  searchQuery,
 }: TimelineScrubberProps) {
-  const [months, setMonths] = useState<string[]>([]);
   const isNarrow = useMatchMaxWidth(MOBILE_MAX_PX);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const drawerPanelRef = useRef<HTMLDivElement>(null);
@@ -74,26 +68,6 @@ export function TimelineScrubber({
     active: false,
     startX: 0,
   });
-
-  useEffect(() => {
-    const params = new URLSearchParams({ sortBy });
-    const timelinePath =
-      searchQuery != null && searchQuery.trim() !== ""
-        ? (() => {
-            params.set("q", searchQuery.trim());
-            return "/search/timeline";
-          })()
-        : "/media/timeline";
-    apiJson<SearchTimelineResponse>(`/${timelinePath}?${params}`)
-      .then((data) => setMonths(data.months))
-      .catch((err) => {
-        console.error(
-          { err, sortBy, searchQuery },
-          "Timeline months fetch failed",
-        );
-        setMonths([]);
-      });
-  }, [sortBy, searchQuery]);
 
   useEffect(() => {
     if (!isNarrow) setDrawerOpen(false);
@@ -197,52 +171,17 @@ export function TimelineScrubber({
     if (isNarrow) setDrawerOpen(false);
   }, [isNarrow]);
 
+  /**
+   * The month's row index is already known from the day manifest, so this is a
+   * direct scroll with no fetch and no DOM search — which is what makes jumping
+   * to a date outside the loaded range land exactly on it.
+   */
   const handleJump = useCallback(
     (monthKey: string) => {
-      const container = scrollContainerRef.current;
-      if (!container) return;
-
-      const sections =
-        container.querySelectorAll<HTMLElement>("[data-date-key]");
-      const [targetYear, targetMonth] = monthKey.split("-");
-      const prefix = `${targetYear}-${targetMonth}`;
-
-      for (const section of sections) {
-        const key = section.dataset.dateKey ?? "";
-        if (key.startsWith(prefix)) {
-          section.scrollIntoView({ behavior: "smooth", block: "start" });
-          closeDrawerIfNarrow();
-          return;
-        }
-      }
-
-      const offsetParams = new URLSearchParams({ sortBy, month: monthKey });
-      const offsetPath =
-        searchQuery != null && searchQuery.trim() !== ""
-          ? (() => {
-              offsetParams.set("q", searchQuery.trim());
-              return "/search/timeline/offset";
-            })()
-          : "/media/timeline/offset";
-      apiJson<SearchTimelineOffsetResponse>(`${offsetPath}?${offsetParams}`)
-        .then(({ offset }) => {
-          onJumpToMonth(offset);
-          closeDrawerIfNarrow();
-        })
-        .catch((err) => {
-          console.error(
-            { err, sortBy, monthKey, searchQuery },
-            "Timeline offset fetch failed",
-          );
-        });
+      onJumpToMonth(monthKey);
+      closeDrawerIfNarrow();
     },
-    [
-      scrollContainerRef,
-      sortBy,
-      onJumpToMonth,
-      closeDrawerIfNarrow,
-      searchQuery,
-    ],
+    [onJumpToMonth, closeDrawerIfNarrow],
   );
 
   if (months.length === 0) return null;

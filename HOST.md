@@ -115,6 +115,8 @@ The Docker images **do not compile** TypeScript or Vite on their own: **`package
 
 **Selective builds** ([`scripts/host-build.sh`](scripts/host-build.sh)): fingerprints each image’s inputs (Dockerfiles, lock/workspace manifests, relevant `dist` trees, `docker/ollama`). Unchanged services are skipped. Shared `dist` changes rebuild **api** + **graphql**; Vite runs when pics/shared **sources** change so **ui** picks up the new bundle. First run (no cache) builds everything. Use **`--force`** / **`HOST_BUILD_FORCE=1`** for a clean **`--no-cache`** rebuild of all targeted services.
 
+**Slow `npm ci` / `apt-get` during image build:** **`api`** and **`graphql`** install deps in the image with [`config/docker.npmrc`](config/docker.npmrc) and [`config/docker-npm-ci.sh`](config/docker-npm-ci.sh) (retries + npm cache mount). **`api`** also uses **`build.network: host`** (Docker DNS/NAT can stall registry pulls) and [`config/docker-apt-timeouts.conf`](config/docker-apt-timeouts.conf). Root **[`.dockerignore`](.dockerignore)** keeps dev **`node_modules`** and most sources out of the build context so **`COPY`** layers stay small.
+
 ## First-time setup
 
 1. Configure **`config/.env`** (see above), especially **`ACME_EMAIL`** and **`TRAEFIK_RULE`** for your hostname. In **`config/.env.prod`**, set **`OLLAMA_VISION_MODEL`** (and optionally **`OLLAMA_EMBED_MODEL`**) if you do not want the defaults (**`llava`** and **`nomic-embed-text`**).

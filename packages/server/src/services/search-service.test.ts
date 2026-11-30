@@ -19,7 +19,7 @@ vi.mock("../embeddings.js", () => ({
 
 import * as db from "../db/media.js";
 import * as embeddings from "../embeddings.js";
-import { searchMediaByQuery, searchTimelineMonths } from "./search-service.js";
+import { searchMediaByQuery, searchTimelineDays } from "./search-service.js";
 
 describe("searchMediaByQuery", () => {
   beforeEach(() => {
@@ -269,8 +269,8 @@ describe("searchMediaByQuery", () => {
     expect(page2.items.map((i) => i.id)).toEqual(["m3"]);
   });
 
-  it("searchTimelineMonths returns months for all matches", async () => {
-    vi.mocked(db.getMediaIdsForTag).mockResolvedValue(["m1", "m2"]);
+  it("searchTimelineDays counts every match, newest day first", async () => {
+    vi.mocked(db.getMediaIdsForTag).mockResolvedValue(["m1", "m2", "m3"]);
     vi.mocked(db.getMediaByIds).mockResolvedValue([
       {
         id: "m1",
@@ -283,6 +283,16 @@ describe("searchMediaByQuery", () => {
         hideFromGallery: 0,
       },
       {
+        id: "m3",
+        filename: "m3.jpg",
+        originalName: "m3.jpg",
+        mimeType: "image/jpeg",
+        size: 1,
+        uploadedAt: "2024-01-10T18:00:00.000Z",
+        dateTaken: "2024-01-10T18:00:00.000Z",
+        hideFromGallery: 0,
+      },
+      {
         id: "m2",
         filename: "m2.jpg",
         originalName: "m2.jpg",
@@ -292,10 +302,40 @@ describe("searchMediaByQuery", () => {
         hideFromGallery: 0,
       },
     ]);
-    const r = await searchTimelineMonths("#tag", "taken");
+    const r = await searchTimelineDays("#tag", "taken", "UTC");
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.months).toEqual(["2024-01", "2023-12"]);
+    expect(r.days).toEqual([
+      { day: "2024-01-10", count: 2 },
+      { day: "2023-12-01", count: 1 },
+    ]);
+    expect(r.total).toBe(3);
+  });
+
+  // The client groups by its own local day; UTC bucketing would split the wrong place.
+  it("searchTimelineDays buckets days in the requested time zone", async () => {
+    vi.mocked(db.getMediaIdsForTag).mockResolvedValue(["m1"]);
+    vi.mocked(db.getMediaByIds).mockResolvedValue([
+      {
+        id: "m1",
+        filename: "m1.jpg",
+        originalName: "m1.jpg",
+        mimeType: "image/jpeg",
+        size: 1,
+        uploadedAt: "2024-03-15T02:00:00.000Z",
+        dateTaken: "2024-03-15T02:00:00.000Z",
+        hideFromGallery: 0,
+      },
+    ]);
+
+    const utc = await searchTimelineDays("#tag", "taken", "UTC");
+    const chicago = await searchTimelineDays(
+      "#tag",
+      "taken",
+      "America/Chicago",
+    );
+    expect(utc.ok && utc.days[0]?.day).toBe("2024-03-15");
+    expect(chicago.ok && chicago.days[0]?.day).toBe("2024-03-14");
   });
 
   // Bug: search kept tag/media_id order; UI day groups + timeline need chronology.
@@ -336,8 +376,8 @@ describe("searchMediaByQuery", () => {
     expect(r.items.map((i) => i.id)).toEqual(["new", "old"]);
   });
 
-  // Bug: pg returns TIMESTAMPTZ as Date; monthKeyForItem called .slice on it.
-  it("searchTimelineMonths accepts Date timestamps from Postgres", async () => {
+  // Bug: pg returns TIMESTAMPTZ as Date; the day key must accept both shapes.
+  it("searchTimelineDays accepts Date timestamps from Postgres", async () => {
     vi.mocked(db.getMediaIdsForTag).mockResolvedValue(["m1"]);
     vi.mocked(db.getMediaByIds).mockResolvedValue([
       {
@@ -351,9 +391,9 @@ describe("searchMediaByQuery", () => {
         hideFromGallery: 0,
       },
     ]);
-    const r = await searchTimelineMonths("#tag", "taken");
+    const r = await searchTimelineDays("#tag", "taken", "UTC");
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.months).toEqual(["2024-01"]);
+    expect(r.days).toEqual([{ day: "2024-01-10", count: 1 }]);
   });
 });
