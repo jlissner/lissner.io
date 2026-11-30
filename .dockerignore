@@ -1,0 +1,13 @@
+.git
+.github
+**/.grimoire
+.cache
+**/node_modules
+packages/*/src
+features
+.grimoire
+.env
+.env.*
+config/.env
+config/.env.prod
+# Keep workspace manifests and pre-built dist/ (images copy packages/*/dist only).

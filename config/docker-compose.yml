@@ -111,7 +111,6 @@ services:
     build:
       context: .
       dockerfile: packages/graphql/Dockerfile
-      network: host
     ports:
       - "${VITE_GRAPHQL_PORT}:${VITE_GRAPHQL_PORT}"
     environment:
