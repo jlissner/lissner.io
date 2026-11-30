@@ -1,4 +1,8 @@
-import { IndexActivitySlice, SearchResultItem } from "@lissner/shared";
+import {
+  IndexActivitySlice,
+  SearchResultItem,
+  TimelineDayCount,
+} from "@lissner/shared";
 import { logger } from "../logger.js";
 import * as db from "../db/media.js";
 import { getEmbedding, cosineSimilarity } from "../embeddings.js";
@@ -184,19 +188,14 @@ type SearchMediaByQueryResult =
   | { ok: true; items: SearchResultItem[]; total: number }
   | SearchQueryFailure;
 
-type SearchTimelineResult = { ok: true; months: string[] } | SearchQueryFailure;
-
-type SearchTimelineOffsetResult =
-  | { ok: true; offset: number }
+type SearchTimelineDaysResult =
+  | { ok: true; days: TimelineDayCount[]; total: number }
   | SearchQueryFailure;
 
 type MediaSortBy = "uploaded" | "taken";
 
 type Instant = string | Date;
 type MediaRow = Awaited<ReturnType<typeof db.getMediaByIds>>[number];
-
-const toIsoString = (v: Instant): string =>
-  v instanceof Date ? v.toISOString() : v;
 
 const instantMs = (v: Instant): number => {
   const t = v instanceof Date ? v.getTime() : Date.parse(v);
@@ -209,12 +208,25 @@ const sortInstant = (
 ): Instant =>
   sortBy === "uploaded" ? item.uploadedAt : (item.dateTaken ?? item.uploadedAt);
 
-function monthKeyForItem(
-  item: { uploadedAt: Instant; dateTaken?: Instant | null },
-  sortBy: MediaSortBy,
-): string {
-  return toIsoString(sortInstant(item, sortBy)).slice(0, 7);
-}
+/**
+ * `YYYY-MM-DD` in `tz`, matching how the gallery groups items into day sections.
+ * Bucketing in the caller's zone (not UTC) is what keeps the day counts aligned
+ * with the days the client actually renders.
+ */
+const dayKeyFormatter = (tz: string): ((v: Instant) => string) => {
+  const fmt = new Intl.DateTimeFormat("en-CA", {
+    timeZone: tz,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+  return (v) => {
+    const parts = fmt.formatToParts(v instanceof Date ? v : new Date(v));
+    const part = (type: string): string =>
+      parts.find((p) => p.type === type)?.value ?? "";
+    return `${part("year")}-${part("month")}-${part("day")}`;
+  };
+};
 
 /** Newest first, then filename — matches gallery list order. */
 const compareMediaChrono =
@@ -284,42 +296,37 @@ export async function searchMediaByQuery(
   };
 }
 
-export async function searchTimelineMonths(
+/**
+ * Day counts for the whole result set, newest first — the same order as the
+ * paginated search pages, so the running sum of counts is each day's global
+ * offset. Lets the gallery compute exact scroll geometry without loading items.
+ */
+export async function searchTimelineDays(
   q: string,
   sortBy: MediaSortBy,
-): Promise<SearchTimelineResult> {
+  tz: string,
+): Promise<SearchTimelineDaysResult> {
   const resolved = await resolveSearchMediaIds(q);
   if (!resolved.ok) return resolved;
 
   if (resolved.mediaIds.length === 0) {
-    return { ok: true, months: [] };
+    return { ok: true, days: [], total: 0 };
   }
 
-  const monthSet = (
-    await visibleItemsChronological(resolved.mediaIds, sortBy)
-  ).reduce((acc, item) => {
-    acc.add(monthKeyForItem(item, sortBy));
-    return acc;
-  }, new Set<string>());
+  const ordered = await visibleItemsChronological(resolved.mediaIds, sortBy);
+  const toDayKey = dayKeyFormatter(tz);
+  const counts = ordered.reduce((acc, item) => {
+    const day = toDayKey(sortInstant(item, sortBy));
+    return acc.set(day, (acc.get(day) ?? 0) + 1);
+  }, new Map<string, number>());
+
   return {
     ok: true,
-    months: [...monthSet].sort((a, b) => b.localeCompare(a)),
+    days: [...counts]
+      .map(([day, count]) => ({ day, count }))
+      .sort((a, b) => b.day.localeCompare(a.day)),
+    total: ordered.length,
   };
-}
-
-export async function searchTimelineOffset(
-  q: string,
-  sortBy: MediaSortBy,
-  monthKey: string,
-): Promise<SearchTimelineOffsetResult> {
-  const resolved = await resolveSearchMediaIds(q);
-  if (!resolved.ok) return resolved;
-
-  const ordered = await visibleItemsChronological(resolved.mediaIds, sortBy);
-  const index = ordered.findIndex(
-    (item) => monthKeyForItem(item, sortBy) === monthKey,
-  );
-  return { ok: true, offset: index >= 0 ? index : 0 };
 }
 
 async function mapSearchItems(

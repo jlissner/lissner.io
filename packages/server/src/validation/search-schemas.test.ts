@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   searchIndexBodySchema,
   searchListQuerySchema,
-  searchTimelineQuerySchema,
+  searchTimelineDaysQuerySchema,
 } from "./search-schemas.js";
 
 describe("searchListQuerySchema", () => {
@@ -31,12 +31,28 @@ describe("searchListQuerySchema", () => {
   });
 });
 
-describe("searchTimelineQuerySchema", () => {
-  it("parses q and default sortBy", () => {
-    expect(searchTimelineQuerySchema.parse({ q: "beach" })).toEqual({
+describe("searchTimelineDaysQuerySchema", () => {
+  it("parses q with default sortBy and tz", () => {
+    expect(searchTimelineDaysQuerySchema.parse({ q: "beach" })).toEqual({
       q: "beach",
       sortBy: "taken",
+      tz: "UTC",
     });
+  });
+
+  it("accepts an IANA zone", () => {
+    expect(
+      searchTimelineDaysQuerySchema.parse({
+        q: "beach",
+        tz: "America/Chicago",
+      }).tz,
+    ).toBe("America/Chicago");
+  });
+
+  it("rejects an unknown zone so it fails as a 400, not a Postgres error", () => {
+    expect(() =>
+      searchTimelineDaysQuerySchema.parse({ q: "beach", tz: "Mars/Olympus" }),
+    ).toThrow();
   });
 });
 

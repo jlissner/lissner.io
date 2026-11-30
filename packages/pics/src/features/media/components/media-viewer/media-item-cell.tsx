@@ -36,6 +36,8 @@ function FallbackImage({
       src={src}
       alt={alt}
       className={className}
+      loading="lazy"
+      decoding="async"
       onError={() => setFailed(true)}
       onLoad={onLoad}
     />

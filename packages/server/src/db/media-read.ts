@@ -1,3 +1,4 @@
+import { TimelineDayCount } from "@lissner/shared";
 import {
   galleryVisibleSql,
   galleryVisibleSqlAliased,
@@ -55,13 +56,17 @@ export type RecycleBinMediaRow = {
 
 const galleryVisibleM = (): string => galleryVisibleSqlAliased("m");
 
+/** The timestamp the gallery sorts and groups by, for the active sort mode. */
+const sortDateExpr = (sortBy: MediaSortBy, prefix = ""): string => {
+  const p = prefix ? `${prefix}.` : "";
+  return sortBy === "taken"
+    ? `COALESCE(${p}date_taken, ${p}uploaded_at)`
+    : `${p}uploaded_at`;
+};
+
 const getMediaOrderBy = (sortBy: MediaSortBy, prefix = ""): string => {
   const p = prefix ? `${prefix}.` : "";
-  const dateExpr =
-    sortBy === "taken"
-      ? `COALESCE(${p}date_taken, ${p}uploaded_at)`
-      : `${p}uploaded_at`;
-  return `${dateExpr} DESC, ${p}filename ASC`;
+  return `${sortDateExpr(sortBy, prefix)} DESC, ${p}filename ASC`;
 };
 
 const PAGE_COLS = `id, filename, original_name as "originalName", mime_type as "mimeType", size, uploaded_at as "uploadedAt", date_taken as "dateTaken", latitude, longitude, backed_up_at as "backedUpAt",
@@ -164,6 +169,11 @@ export const listVisibleGalleryMediaIds = async (): Promise<string[]> => {
   return rows.map((r) => r.id);
 };
 
+/**
+ * DISTINCT so a media row tagged with the same person twice still counts once —
+ * otherwise page rows disagree with `getMediaCountForPerson` and the gallery's
+ * day counts, which would desync its scroll geometry.
+ */
 const listPaginatedForPerson = (
   personId: number,
   limit: number,
@@ -171,7 +181,7 @@ const listPaginatedForPerson = (
   sortBy: MediaSortBy,
 ): Promise<MediaPageRow[]> =>
   queryAll<MediaPageRow>(
-    `SELECT ${PAGE_COLS_M}
+    `SELECT DISTINCT ${PAGE_COLS_M}
        FROM media m
        JOIN image_people ip ON ip.media_id = m.id AND ip.person_id = ?
        WHERE ${galleryVisibleM()}
@@ -278,70 +288,42 @@ export const getMediaPerceptualHash = async (
   return row?.perceptualHash ?? null;
 };
 
-/** YYYY-MM from a date expr. CAST so Postgres timestamptz accepts SUBSTR. */
-export const sqlYearMonth = (dateExpr: string): string =>
-  `SUBSTR(CAST(${dateExpr} AS TEXT), 1, 7)`;
+/**
+ * Local calendar day in `tz` as text. `AT TIME ZONE` turns the timestamptz into
+ * wall-clock time for that zone; TO_CHAR keeps it a string so node-pg does not
+ * reinterpret a bare `date` at the server's own midnight.
+ */
+export const sqlLocalDay = (dateExpr: string): string =>
+  `TO_CHAR((${dateExpr} AT TIME ZONE ?)::date, 'YYYY-MM-DD')`;
 
-const distinctMonthsSql = (sortBy: MediaSortBy, forPerson: boolean): string => {
-  const col = (c: string): string => (forPerson ? `m.${c}` : c);
-  const monthExpr =
-    sortBy === "taken"
-      ? `COALESCE(${col("date_taken")}, ${col("uploaded_at")})`
-      : col("uploaded_at");
-  const month = sqlYearMonth(monthExpr);
+const dayCountsSql = (sortBy: MediaSortBy, forPerson: boolean): string => {
+  const dateExpr = sortDateExpr(sortBy, forPerson ? "m" : "");
+  const day = sqlLocalDay(dateExpr);
   return forPerson
-    ? `SELECT DISTINCT ${month} as month
+    ? `SELECT ${day} as day, COUNT(DISTINCT m.id) as count
        FROM media m JOIN image_people ip ON ip.media_id = m.id
        WHERE ip.person_id = ? AND ${galleryVisibleM()}
-       ORDER BY month DESC`
-    : `SELECT DISTINCT ${month} as month
+       GROUP BY day
+       ORDER BY day DESC`
+    : `SELECT ${day} as day, COUNT(*) as count
        FROM media WHERE ${galleryVisibleSql()}
-       ORDER BY month DESC`;
+       GROUP BY day
+       ORDER BY day DESC`;
 };
 
-export const getDistinctMonths = async (
+/**
+ * One row per calendar day with its item count, newest first — the same order as
+ * `listMediaPaginated`, so the running sum of counts gives each day's global offset.
+ * Lets the gallery compute exact scroll geometry without loading any items.
+ */
+export const getDayCounts = async (
   sortBy: MediaSortBy,
+  tz: string,
   personId?: number,
-): Promise<string[]> => {
-  const rows = await queryAll<{ month: string }>(
-    distinctMonthsSql(sortBy, Boolean(personId)),
-    personId ? [personId] : [],
+): Promise<TimelineDayCount[]> => {
+  const rows = await queryAll<{ day: string; count: number | string }>(
+    dayCountsSql(sortBy, personId != null),
+    personId != null ? [tz, personId] : [tz],
   );
-  return rows.map((r) => r.month);
-};
-
-const nextMonthBoundary = (monthKey: string): string => {
-  const [y, m] = monthKey.split("-").map(Number);
-  const next = m === 12 ? new Date(y + 1, 0, 1) : new Date(y, m, 1);
-  return next.toISOString();
-};
-
-const countBeforeMonthSql = (
-  sortBy: MediaSortBy,
-  forPerson: boolean,
-): string => {
-  const p = forPerson ? "m." : "";
-  const dateExpr =
-    sortBy === "taken"
-      ? `COALESCE(${p}date_taken, ${p}uploaded_at)`
-      : `${p}uploaded_at`;
-  return forPerson
-    ? `SELECT COUNT(*) as cnt FROM media m
-       JOIN image_people ip ON ip.media_id = m.id
-       WHERE ip.person_id = ? AND ${galleryVisibleM()} AND ${dateExpr} >= ?`
-    : `SELECT COUNT(*) as cnt FROM media
-       WHERE ${galleryVisibleSql()} AND ${dateExpr} >= ?`;
-};
-
-export const getOffsetForMonth = async (
-  sortBy: MediaSortBy,
-  monthKey: string,
-  personId?: number,
-): Promise<number> => {
-  const boundary = nextMonthBoundary(monthKey);
-  const row = await queryOne<{ cnt: number | string }>(
-    countBeforeMonthSql(sortBy, Boolean(personId)),
-    personId ? [personId, boundary] : [boundary],
-  );
-  return Number(row?.cnt ?? 0);
+  return rows.map((r) => ({ day: r.day, count: Number(r.count) }));
 };

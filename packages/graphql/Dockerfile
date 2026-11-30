@@ -1,14 +1,11 @@
+# syntax=docker/dockerfile:1
 FROM node:24-bookworm-slim AS deps
 
 WORKDIR /app
 
-COPY package.json package-lock.json ./
-COPY packages/shared/package.json ./packages/shared/
-COPY packages/server/package.json ./packages/server/
-COPY packages/graphql/package.json ./packages/graphql/
-COPY packages/pics/package.json ./packages/pics/
-COPY packages/db/package.json ./packages/db/
-RUN npm ci --omit=dev --legacy-peer-deps -w @lissner/graphql
+# Production node_modules are installed on the host (scripts/host-build.sh) so the
+# registry is not hit from inside Docker’s network stack.
+COPY .cache/host-build/docker-prod/ ./
 
 FROM node:24-bookworm-slim
 
@@ -16,7 +13,7 @@ WORKDIR /app
 
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/packages ./packages
-COPY package.json package-lock.json ./
+COPY .cache/host-build/docker-prod/package.json .cache/host-build/docker-prod/package-lock.json ./
 COPY packages/shared/package.json ./packages/shared/
 COPY packages/graphql/package.json ./packages/graphql/
 COPY packages/shared/dist ./packages/shared/dist

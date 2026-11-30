@@ -32,11 +32,20 @@ export type SearchMediaResponse = {
   total: number;
 };
 
-/** GET /api/search/timeline?q=&sortBy= */
-export type SearchTimelineResponse = { months: string[] };
+/** One calendar day, bucketed in the caller's `tz`, with how many items fall in it. */
+export type TimelineDayCount = { day: string; count: number };
 
-/** GET /api/search/timeline/offset?q=&sortBy=&month= */
-export type SearchTimelineOffsetResponse = { offset: number };
+/**
+ * GET /api/media/timeline/days?sortBy=&personId=&tz=
+ * GET /api/search/timeline/days?q=&sortBy=&tz=
+ *
+ * Days are newest first, in the same order as the paginated item queries, so the
+ * running sum of `count` is the global offset of each day's first item.
+ */
+export type TimelineDaysResponse = {
+  days: TimelineDayCount[];
+  total: number;
+};
 
 /** Same enrichment as list media; search omits some optional location fields. */
 export type SearchResultItem = MediaListItem;

@@ -7,8 +7,7 @@ import {
   clearAllSearchIndexData,
   getIndexStatusBody,
   searchMediaByQuery,
-  searchTimelineMonths,
-  searchTimelineOffset,
+  searchTimelineDays,
   startBulkIndexingJob,
 } from "../services/search-service.js";
 import { cancelBulkIndexJob } from "../indexing/job-store.js";
@@ -17,8 +16,7 @@ import {
   searchIndexBodySchema,
   searchIndexQuerySchema,
   searchListQuerySchema,
-  searchTimelineOffsetQuerySchema,
-  searchTimelineQuerySchema,
+  searchTimelineDaysQuerySchema,
 } from "../validation/search-schemas.js";
 
 export function requireAdminForFullLibraryForceIndex(
@@ -108,32 +106,19 @@ searchRouter.get("/index/status", (_req, res) => {
 });
 
 searchRouter.get(
-  "/timeline/offset",
+  "/timeline/days",
   asyncHandler(async (req, res) => {
-    const query = searchTimelineOffsetQuerySchema.parse(req.query);
-    const searchResult = await searchTimelineOffset(
+    const query = searchTimelineDaysQuerySchema.parse(req.query);
+    const searchResult = await searchTimelineDays(
       query.q,
       query.sortBy,
-      query.month,
+      query.tz,
     );
     if (!searchResult.ok) {
       sendSearchFailure(res, searchResult);
       return;
     }
-    res.json({ offset: searchResult.offset });
-  }),
-);
-
-searchRouter.get(
-  "/timeline",
-  asyncHandler(async (req, res) => {
-    const query = searchTimelineQuerySchema.parse(req.query);
-    const searchResult = await searchTimelineMonths(query.q, query.sortBy);
-    if (!searchResult.ok) {
-      sendSearchFailure(res, searchResult);
-      return;
-    }
-    res.json({ months: searchResult.months });
+    res.json({ days: searchResult.days, total: searchResult.total });
   }),
 );
 

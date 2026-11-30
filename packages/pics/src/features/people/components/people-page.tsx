@@ -8,10 +8,7 @@ import { PeopleEditModal } from "./people-edit-modal";
 import { PeopleMergeModal } from "./people-merge-modal";
 import { PeopleAddModal } from "./people-add-modal";
 import { PeopleMatchFacesWizard } from "./people-match-faces-wizard";
-import {
-  isImage,
-  type MediaItem,
-} from "@/features/media/components/media-viewer/media-utils";
+import { isImage } from "@/features/media/components/media-viewer/media-utils";
 import { MediaViewer } from "@/features/media/components/media-viewer";
 import { usePeoplePage } from "./use-people-page";
 import { runMatchFaces as runMatchFacesApi } from "../api";
@@ -195,8 +192,12 @@ export function PeoplePage({ onUpdate, onViewAllPhotos }: PeoplePageProps) {
       {viewingMedia && selectedId && (
         <MediaViewer
           item={viewingMedia}
-          items={previewMedia as MediaItem[]}
-          onSelectItem={setViewingMedia}
+          index={previewMedia.findIndex((m) => m.id === viewingMedia.id)}
+          totalCount={previewMedia.length}
+          onSelectIndex={(next) => {
+            const entry = previewMedia[next];
+            if (entry) setViewingMedia(entry);
+          }}
           onClose={() => setViewingMedia(null)}
           onUpdate={onUpdate}
           onDelete={handleDeleteMedia}

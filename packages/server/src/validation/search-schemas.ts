@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { timeZoneSchema } from "./time-zone.js";
 
 export const searchListQuerySchema = z.object({
   q: z.string().min(1),
@@ -7,16 +8,11 @@ export const searchListQuerySchema = z.object({
   sortBy: z.enum(["uploaded", "taken"]).default("taken"),
 });
 
-export const searchTimelineQuerySchema = z.object({
+export const searchTimelineDaysQuerySchema = z.object({
   q: z.string().min(1),
   sortBy: z.enum(["uploaded", "taken"]).default("taken"),
+  tz: timeZoneSchema,
 });
-
-export const searchTimelineOffsetQuerySchema = searchTimelineQuerySchema.extend(
-  {
-    month: z.string().regex(/^\d{4}-\d{2}$/),
-  },
-);
 
 export const searchIndexQuerySchema = z.object({
   force: z.coerce.boolean().optional().default(false),

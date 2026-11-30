@@ -583,17 +583,36 @@
 }
 
 /* ========== Media grid ========== */
+/**
+ * Columns and gap are supplied by JS (features/media/lib/gallery-grid.ts) rather
+ * than a media query, so the row heights the virtualizer places and the grid the
+ * browser lays out are derived from the same numbers and cannot drift apart.
+ */
 .media-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(256px, 1fr));
-  gap: var(--space-2);
+  grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr));
+  gap: var(--grid-gap, var(--space-2));
+  list-style: none;
+  padding: 0;
+  margin: 0;
 }
 
-@media (max-width: 639px) {
-  .media-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--space-1);
-  }
+/* ========== Virtualized gallery ========== */
+.media-virtual {
+  position: relative;
+  width: 100%;
+}
+
+/* Reserves a cell's exact space until its page arrives, so nothing shifts. */
+.media-cell--pending {
+  background-color: var(--color-bg-subtle);
+  opacity: 0.5;
+}
+
+.section__header--virtual {
+  height: 100%;
+  align-items: flex-end;
+  margin-bottom: 0;
 }
 
 /* ========== Media cell ========== */
@@ -800,16 +819,6 @@
 }
 
 /* ========== Section (date group) ========== */
-.section {
-  margin-bottom: var(--space-4);
-}
-
-@media (min-width: 640px) {
-  .section {
-    margin-bottom: var(--space-8);
-  }
-}
-
 .section__header {
   display: flex;
   align-items: center;

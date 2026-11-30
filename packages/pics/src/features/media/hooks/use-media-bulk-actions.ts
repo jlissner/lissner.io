@@ -10,22 +10,18 @@ import { downloadMediaFiles } from "../lib/download-media-file";
 import { deleteMediaById, runBulkIndex, triggerIndex } from "../api";
 
 interface UseMediaBulkActionsOptions {
-  fetchItems: () => void;
-  displayItems: MediaItem[];
+  invalidateGallery: () => void;
+  resolveItems: (ids: string[]) => MediaItem[];
   selected: Set<string>;
   clearSelection: () => void;
-  isSearchMode: boolean;
-  refetchSearch: () => void;
   setToolbarError: Dispatch<SetStateAction<string | null>>;
 }
 
 export function useMediaBulkActions({
-  fetchItems,
-  displayItems,
+  invalidateGallery,
+  resolveItems,
   selected,
   clearSelection,
-  isSearchMode,
-  refetchSearch,
   setToolbarError,
 }: UseMediaBulkActionsOptions) {
   const [bulkAction, setBulkAction] = useState<
@@ -35,10 +31,9 @@ export function useMediaBulkActions({
   const handleDelete = useCallback(
     async (id: string) => {
       await deleteMediaById(id);
-      fetchItems();
-      if (isSearchMode) refetchSearch();
+      invalidateGallery();
     },
-    [fetchItems, isSearchMode, refetchSearch],
+    [invalidateGallery],
   );
 
   const handleBulkDelete = useCallback(
@@ -46,10 +41,9 @@ export function useMediaBulkActions({
       for (const id of ids) {
         await deleteMediaById(id);
       }
-      fetchItems();
-      if (isSearchMode) refetchSearch();
+      invalidateGallery();
     },
-    [fetchItems, isSearchMode, refetchSearch],
+    [invalidateGallery],
   );
 
   const handleBulkIndex = useCallback(
@@ -79,13 +73,12 @@ export function useMediaBulkActions({
   );
 
   const handleBulkDownload = useCallback(() => {
-    const files = Array.from(selected).flatMap((id) => {
-      const item = displayItems.find((entry) => entry.id === id);
-      if (!item) return [];
-      return [{ mediaId: id, filename: item.originalName }];
-    });
+    const files = resolveItems(Array.from(selected)).map((item) => ({
+      mediaId: item.id,
+      filename: item.originalName,
+    }));
     downloadMediaFiles(files);
-  }, [selected, displayItems]);
+  }, [selected, resolveItems]);
 
   const handleBulkDeleteWrapped = useCallback(async () => {
     const ids = Array.from(selected);

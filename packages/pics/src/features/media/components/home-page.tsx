@@ -1,39 +1,29 @@
 import { useCallback, useState } from "react";
-import { MediaList } from "./media-list";
 import { HomePageHeaderBar } from "./home-page-header-bar";
 import { TimelineScrubber } from "./TimelineScrubber";
 import { BulkDateModal } from "./BulkDateModal";
 import { BulkTagsModal } from "./BulkTagsModal";
 import { useHomePage } from "../hooks/use-home-page";
+import { VirtualMediaList } from "./virtual-media-list";
+import { MediaViewer } from "./media-viewer";
 
 export function HomePage() {
   const [bulkDateOpen, setBulkDateOpen] = useState(false);
   const [bulkTagsOpen, setBulkTagsOpen] = useState(false);
 
   const {
-    displayItems,
-    loading,
-    loadingMore,
-    loadingPrevious,
-    hasPreviousPage,
-    isSearchMode,
-    items,
-    total,
-    searchTotal,
-    sentinelRef,
-    topSentinelRef,
     scrollContainerRef,
+    isSearchMode,
     committedSearchQuery,
     onCommitSearch,
-    activeSearchQuery,
     searching,
-    handleIndex,
-    indexPolling,
-    toolbarError,
     sortBy,
     setSortBy,
+    toolbarError,
+    handleIndex,
+    indexPolling,
+    hasUnindexed,
     selected,
-    setSelected,
     selectionMode,
     clearSelection,
     handleCheckboxToggle,
@@ -42,21 +32,17 @@ export function HomePage() {
     handleBulkDeleteWrapped,
     handleBulkIndexWrapped,
     bulkAction,
-    fetchItems,
-    hasUnindexed,
-    jumpToOffset,
-    refetchSearch,
+    handleGalleryUpdate,
     handleDelete,
-    hasMoreItems,
-    loadMore,
+    gallery,
+    viewer,
   } = useHomePage();
 
   const handleBulkDateDone = useCallback(() => {
     setBulkDateOpen(false);
     clearSelection();
-    fetchItems();
-    if (isSearchMode) refetchSearch();
-  }, [clearSelection, fetchItems, isSearchMode, refetchSearch]);
+    handleGalleryUpdate();
+  }, [clearSelection, handleGalleryUpdate]);
 
   const handleBulkTagsClose = useCallback(() => {
     setBulkTagsOpen(false);
@@ -64,9 +50,12 @@ export function HomePage() {
   }, [clearSelection]);
 
   const handleBulkTagsChanged = useCallback(() => {
-    fetchItems();
-    if (isSearchMode) refetchSearch();
-  }, [fetchItems, isSearchMode, refetchSearch]);
+    handleGalleryUpdate();
+  }, [handleGalleryUpdate]);
+
+  const showInitialLoading = gallery.loading && !viewer.item;
+  const showEmpty =
+    !gallery.loading && gallery.total === 0 && !viewer.item && !gallery.error;
 
   return (
     <div className="home-page">
@@ -90,55 +79,49 @@ export function HomePage() {
       />
       <div className="home-content">
         <div ref={scrollContainerRef} className="home-content__scroll">
-          {!isSearchMode && hasPreviousPage && (
-            <div
-              ref={topSentinelRef}
-              className="u-flex-shrink-0"
-              style={{ height: 20 }}
-              aria-hidden
+          {showInitialLoading && <p className="empty">Loading…</p>}
+          {showEmpty && (
+            <p className="empty">
+              {isSearchMode
+                ? "No matches for this search."
+                : "No files yet. Upload some to get started."}
+            </p>
+          )}
+          {gallery.total > 0 && (
+            <VirtualMediaList
+              rows={gallery.rows}
+              virtualRows={gallery.virtualRows}
+              totalSize={gallery.virtualizer.getTotalSize()}
+              metrics={gallery.metrics}
+              getItemAtIndex={gallery.getItemAtIndex}
+              selected={selected}
+              selectionMode={selectionMode}
+              onCheckboxToggle={handleCheckboxToggle}
+              onToggleSelectAllForDay={toggleSelectAllForDay}
+              onOpenItem={viewer.openAtIndex}
             />
           )}
-          {loadingPrevious && !isSearchMode && (
-            <p className="empty">Loading earlier…</p>
+          {gallery.loadingPages && gallery.total > 0 && (
+            <p className="empty">Loading…</p>
           )}
-          <MediaList
-            items={displayItems}
-            loading={loading}
-            sortBy={sortBy}
-            selected={selected}
-            setSelected={setSelected}
-            selectionMode={selectionMode}
-            onCheckboxToggle={handleCheckboxToggle}
-            onToggleSelectAllForDay={toggleSelectAllForDay}
-            onUpdate={() => {
-              fetchItems();
-              if (isSearchMode) refetchSearch();
-            }}
-            onDelete={handleDelete}
-            hasMoreItems={hasMoreItems}
-            onLoadMore={loadMore}
-          />
-          {(isSearchMode
-            ? displayItems.length < searchTotal
-            : items.length < total) &&
-            (isSearchMode ? searchTotal : total) > 0 && (
-              <div
-                ref={sentinelRef}
-                className="u-flex-shrink-0"
-                style={{ height: 20 }}
-                aria-hidden
-              />
-            )}
-          {loadingMore && <p className="empty">Loading more…</p>}
         </div>
         <TimelineScrubber
           sortBy={sortBy}
           setSortBy={setSortBy}
           scrollContainerRef={scrollContainerRef}
-          onJumpToMonth={jumpToOffset}
-          searchQuery={activeSearchQuery}
+          months={gallery.months}
+          onJumpToMonth={gallery.jumpToMonth}
         />
       </div>
+      <MediaViewer
+        item={viewer.item}
+        index={viewer.index}
+        totalCount={gallery.total}
+        onSelectIndex={viewer.onSelectIndex}
+        onClose={viewer.dismissViewing}
+        onUpdate={handleGalleryUpdate}
+        onDelete={handleDelete}
+      />
       {bulkDateOpen && selected.size > 0 && (
         <BulkDateModal
           mediaIds={Array.from(selected)}

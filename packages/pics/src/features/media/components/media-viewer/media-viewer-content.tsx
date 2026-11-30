@@ -34,7 +34,7 @@ import { useIsMobile } from "@/hooks/use-is-mobile";
 
 interface MediaViewerContentProps {
   item: MediaItem;
-  prevItem: MediaItem | null;
+  hasPrev: boolean;
   hasNext: boolean;
   goPrev: () => void;
   goNext: () => void;
@@ -49,7 +49,7 @@ interface MediaViewerContentProps {
 
 export function MediaViewerContent({
   item,
-  prevItem,
+  hasPrev,
   hasNext,
   goPrev,
   goNext,
@@ -183,7 +183,7 @@ export function MediaViewerContent({
     fullscreen,
     assigningFace,
     reassigningFace,
-    hasPrev: prevItem != null,
+    hasPrev,
     hasNext,
     goPrev,
     goNext,
@@ -223,7 +223,7 @@ export function MediaViewerContent({
 
   useViewerGestures(swipeRef, {
     enabled: gesturesEnabled,
-    onPrev: prevItem ? goPrev : null,
+    onPrev: hasPrev ? goPrev : null,
     onNext: hasNext ? goNext : null,
   });
 
@@ -257,7 +257,7 @@ export function MediaViewerContent({
           onClose={() => setFullscreen(false)}
         />
       )}
-      {prevItem && (
+      {hasPrev && (
         <button
           type="button"
           className="viewer-nav viewer-nav--prev"

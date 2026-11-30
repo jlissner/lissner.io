@@ -19,9 +19,13 @@ import {
   mediaIdParamSchema,
   mediaIdPersonIdParamSchema,
   mediaListQuerySchema,
+  mediaTimelineDaysQuerySchema,
 } from "../../validation/media-schemas.js";
 
 export const mediaReadRouter = Router();
+
+const sumDayCounts = (days: Array<{ count: number }>): number =>
+  days.reduce((n, d) => n + d.count, 0);
 
 const rejectHiddenSoftDeleted = async (
   req: Request,
@@ -49,23 +53,13 @@ mediaReadRouter.get("/", async (req, res) => {
   res.json({ items, total });
 });
 
-mediaReadRouter.get("/timeline", async (req, res) => {
-  const { personId, sortBy } = mediaListQuerySchema.parse(req.query);
-  const months = await db.getDistinctMonths(sortBy, personId);
+mediaReadRouter.get("/timeline/days", async (req, res) => {
+  const { personId, sortBy, tz } = mediaTimelineDaysQuerySchema.parse(
+    req.query,
+  );
+  const days = await db.getDayCounts(sortBy, tz, personId);
 
-  res.json({ months });
-});
-
-mediaReadRouter.get("/timeline/offset", async (req, res) => {
-  const { personId, sortBy } = mediaListQuerySchema.parse(req.query);
-  const monthKey = String(req.query.month ?? "");
-  if (!/^\d{4}-\d{2}$/.test(monthKey)) {
-    res.status(400).json({ error: "month must be YYYY-MM" });
-    return;
-  }
-  const offset = await db.getOffsetForMonth(sortBy, monthKey, personId);
-
-  res.json({ offset });
+  res.json({ days, total: sumDayCounts(days) });
 });
 
 mediaReadRouter.get("/tags", async (_req, res) => {

@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useMemo } from "react";
-import type { Dispatch, SetStateAction } from "react";
 import { getMediaDetails } from "../api";
 import {
   MEDIA_URL_QUERY_KEY,
@@ -27,13 +26,16 @@ function removeMediaParamFromUrl(): void {
 
 interface UseMediaViewerUrlSyncArgs {
   viewing: MediaItem | null;
-  setViewing: Dispatch<SetStateAction<MediaItem | null>>;
+  onOpenItem: (item: MediaItem) => void;
+  onClear: () => void;
+  /** Items currently in the page cache; a miss falls back to fetching details. */
   items: MediaItem[];
 }
 
 export function useMediaViewerUrlSync({
   viewing,
-  setViewing,
+  onOpenItem,
+  onClear,
   items,
 }: UseMediaViewerUrlSyncArgs): { dismissViewing: () => void } {
   const skipNextUrlWrite = useRef(false);
@@ -74,13 +76,13 @@ export function useMediaViewerUrlSync({
     (clearWhenMissing: boolean) => {
       const urlId = mediaIdFromWindowLocation();
       if (urlId == null) {
-        if (clearWhenMissing) setViewing(null);
+        if (clearWhenMissing) onClear();
         return;
       }
       const found = items.find((i) => i.id === urlId);
       if (found) {
         skipNextUrlWrite.current = true;
-        setViewing(found);
+        onOpenItem(found);
         return;
       }
       if (viewingIdRef.current === urlId) return;
@@ -88,16 +90,16 @@ export function useMediaViewerUrlSync({
         .then((details) => {
           if (mediaIdFromWindowLocation() !== urlId) return;
           skipNextUrlWrite.current = true;
-          setViewing(details);
+          onOpenItem(details);
         })
         .catch((err) => {
           console.error({ err, urlId }, "Deep-link media details fetch failed");
           if (mediaIdFromWindowLocation() !== urlId) return;
           removeMediaParamFromUrl();
-          setViewing(null);
+          onClear();
         });
     },
-    [items, setViewing],
+    [items, onOpenItem, onClear],
   );
 
   useEffect(() => {
@@ -115,8 +117,8 @@ export function useMediaViewerUrlSync({
   const dismissViewing = useCallback(() => {
     removeMediaParamFromUrl();
     skipNextUrlWrite.current = true;
-    setViewing(null);
-  }, [setViewing]);
+    onClear();
+  }, [onClear]);
 
   return useMemo(() => ({ dismissViewing }), [dismissViewing]);
 }

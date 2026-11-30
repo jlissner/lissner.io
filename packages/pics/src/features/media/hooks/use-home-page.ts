@@ -1,99 +1,111 @@
-import { useEffect, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { errorMessage } from "@/api";
 import { useActivity } from "@/components/activity/activity-provider";
+import { galleryScopeFromUrl } from "../lib/gallery-scope";
+import { galleryPagesRootKey } from "./use-gallery-pages";
+import { useGalleryViewer } from "./use-gallery-viewer";
+import { galleryTimelineRootKey } from "./use-gallery-timeline";
 import { useGalleryUrlState } from "./use-gallery-url";
 import { useMediaBulkActions } from "./use-media-bulk-actions";
-import { useMediaListQuery } from "./use-media-list-query";
-import { useMediaSearch } from "./use-media-search";
 import { useMediaSelection } from "./use-media-selection";
+import { useMediaViewerUrlSync } from "./use-media-viewer-url-sync";
+import { useVirtualGallery } from "./use-virtual-gallery";
 
 export function useHomePage() {
   const activity = useActivity();
+  const queryClient = useQueryClient();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const galleryUrl = useGalleryUrlState();
-  const mediaSearch = useMediaSearch({
+  const scope = useMemo(() => galleryScopeFromUrl(galleryUrl), [galleryUrl]);
+  const isSearchMode = scope.mode === "search";
+
+  const [toolbarError, setToolbarError] = useState<string | null>(null);
+  const [viewingIndex, setViewingIndex] = useState<number | null>(null);
+
+  const invalidateGallery = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: galleryTimelineRootKey() });
+    void queryClient.invalidateQueries({ queryKey: galleryPagesRootKey() });
+  }, [queryClient]);
+
+  const gallery = useVirtualGallery({
+    scope,
     scrollContainerRef,
-    activeQuery: galleryUrl.q,
-    sortBy: galleryUrl.sortBy,
+    viewingIndex,
   });
-  const {
-    isSearchMode,
-    refetchSearch,
-    items: searchItems,
-    loading: searchLoading,
-    loadingMore: searchLoadingMore,
-    total: searchTotal,
-    sentinelRef: searchSentinelRef,
-    jumpToOffset: searchJumpToOffset,
-    hasNextPage: searchHasNextPage,
-    loadMore: searchLoadMore,
-    activeQuery: activeSearchQuery,
-    searching,
-    toolbarError,
-    setToolbarError,
-  } = mediaSearch;
-  const mediaList = useMediaListQuery({
-    personFilter: galleryUrl.personId,
-    sortBy: galleryUrl.sortBy,
-    isSearchMode,
-    scrollContainerRef,
+
+  const viewer = useGalleryViewer({
+    getItemAtIndex: gallery.getItemAtIndex,
+    findLoadedIndex: gallery.findLoadedIndex,
+    onIndexChange: setViewingIndex,
   });
-  const fetchItems = mediaList.fetchItems;
+
+  const { dismissViewing } = useMediaViewerUrlSync({
+    viewing: viewer.item,
+    onOpenItem: viewer.openItem,
+    onClear: viewer.close,
+    items: gallery.loadedItems,
+  });
+
   const mediaSelection = useMediaSelection();
   const bulkActions = useMediaBulkActions({
-    fetchItems: mediaList.fetchItems,
-    displayItems: isSearchMode ? searchItems : mediaList.items,
+    invalidateGallery,
+    resolveItems: gallery.resolveItems,
     selected: mediaSelection.selected,
     clearSelection: mediaSelection.clearSelection,
-    isSearchMode,
-    refetchSearch,
     setToolbarError,
   });
-  const prevActivityBusy = useRef(false);
 
+  const prevActivityBusy = useRef(false);
   const indexPolling = activity?.index.inProgress ?? false;
-  const displayItems = isSearchMode ? searchItems : mediaList.items;
-  const hasUnindexed = displayItems.some((item) => !item.indexed);
+  const hasUnindexed = gallery.loadedItems.some((item) => !item.indexed);
 
   useEffect(() => {
     if (!activity) {
       prevActivityBusy.current = false;
       return;
     }
-    const indexBusy = activity.index.inProgress;
-    const syncBusy = activity.sync.inProgress;
-    const busy = indexBusy || syncBusy;
-    if (prevActivityBusy.current && !busy) {
-      fetchItems();
-      if (isSearchMode) refetchSearch();
-    }
+    const busy = activity.index.inProgress || activity.sync.inProgress;
+    if (prevActivityBusy.current && !busy) invalidateGallery();
     prevActivityBusy.current = busy;
-  }, [activity, fetchItems, isSearchMode, refetchSearch]);
+  }, [activity, invalidateGallery]);
+
+  useEffect(() => {
+    if (gallery.error) {
+      setToolbarError(
+        errorMessage(
+          gallery.error,
+          isSearchMode ? "Search failed" : "Load failed",
+        ),
+      );
+    }
+  }, [gallery.error, isSearchMode]);
+
+  const handleGalleryUpdate = useCallback(() => {
+    invalidateGallery();
+  }, [invalidateGallery]);
+
+  const onSelectViewerIndex = useCallback(
+    (next: number) => {
+      viewer.openAtIndex(next);
+    },
+    [viewer],
+  );
 
   return {
-    fetchItems,
-    displayItems,
-    hasUnindexed,
-    loading: isSearchMode ? searchLoading : mediaList.loading,
-    loadingMore: isSearchMode ? searchLoadingMore : mediaList.loadingMore,
-    isSearchMode,
-    searchTotal,
-    items: mediaList.items,
-    total: mediaList.total,
-    sentinelRef: isSearchMode ? searchSentinelRef : mediaList.sentinelRef,
     scrollContainerRef,
+    scope,
+    isSearchMode,
     committedSearchQuery: galleryUrl.q ?? "",
     onCommitSearch: galleryUrl.setQ,
-    activeSearchQuery,
-    searching,
-    handleIndex: bulkActions.handleIndex,
-    indexPolling,
-    toolbarError,
+    activeSearchQuery: isSearchMode ? scope.q : null,
+    searching: isSearchMode && gallery.loading,
     sortBy: galleryUrl.sortBy,
     setSortBy: galleryUrl.setSortBy,
-    personFilter: galleryUrl.personId,
-    handleDelete: bulkActions.handleDelete,
-    handleBulkDelete: bulkActions.handleBulkDelete,
-    handleBulkIndex: bulkActions.handleBulkIndex,
+    toolbarError,
+    handleIndex: bulkActions.handleIndex,
+    indexPolling,
+    hasUnindexed,
     selected: mediaSelection.selected,
     setSelected: mediaSelection.setSelected,
     selectionMode: mediaSelection.selectionMode,
@@ -105,13 +117,16 @@ export function useHomePage() {
     handleBulkDeleteWrapped: bulkActions.handleBulkDeleteWrapped,
     handleBulkIndexWrapped: bulkActions.handleBulkIndexWrapped,
     bulkAction: bulkActions.bulkAction,
-    jumpToOffset: isSearchMode ? searchJumpToOffset : mediaList.jumpToOffset,
-    startOffset: mediaList.startOffset,
-    topSentinelRef: mediaList.topSentinelRef,
-    loadingPrevious: mediaList.loadingPrevious,
-    hasPreviousPage: mediaList.hasPreviousPage,
-    hasMoreItems: isSearchMode ? searchHasNextPage : mediaList.hasNextPage,
-    loadMore: isSearchMode ? searchLoadMore : mediaList.loadMore,
-    refetchSearch,
+    handleDelete: bulkActions.handleDelete,
+    handleGalleryUpdate,
+    invalidateGallery,
+    gallery,
+    viewer: {
+      item: viewer.item,
+      index: viewer.index,
+      openAtIndex: viewer.openAtIndex,
+      dismissViewing,
+      onSelectIndex: onSelectViewerIndex,
+    },
   };
 }

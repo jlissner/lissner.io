@@ -126,8 +126,43 @@ WORKSPACE_MANIFESTS=(
   packages/db/package.json
 )
 
+DOCKER_PROD_DIR="$CACHE_DIR/docker-prod"
+
+fingerprint_docker_prod_deps() {
+  hash_paths config/docker.npmrc "${WORKSPACE_MANIFESTS[@]}"
+}
+
+# Installs production deps on the host; graphql images COPY this tree (no in-container npm).
+ensure_docker_prod_deps() {
+  local hash
+  hash="$(fingerprint_docker_prod_deps)"
+  if [[ "$FORCE" -ne 1 ]] \
+    && ! is_dirty docker-prod-deps "$hash" \
+    && [[ -d "$DOCKER_PROD_DIR/node_modules" ]]; then
+    echo "host-build: skip prod deps (unchanged)"
+    return 0
+  fi
+
+  echo "host-build: npm ci --omit=dev on host → $DOCKER_PROD_DIR"
+  rm -rf "$DOCKER_PROD_DIR"
+  mkdir -p "$DOCKER_PROD_DIR/packages"
+  cp package.json package-lock.json "$DOCKER_PROD_DIR/"
+  cp config/docker.npmrc "$DOCKER_PROD_DIR/.npmrc"
+  for pkg_json in packages/*/package.json; do
+    local pkg
+    pkg="$(basename "$(dirname "$pkg_json")")"
+    mkdir -p "$DOCKER_PROD_DIR/packages/$pkg"
+    cp "$pkg_json" "$DOCKER_PROD_DIR/packages/$pkg/"
+  done
+  (cd "$DOCKER_PROD_DIR" && npm ci --omit=dev --legacy-peer-deps)
+  write_fp docker-prod-deps "$hash"
+}
+
 fingerprint_api() {
   hash_paths \
+    config/docker.npmrc \
+    config/docker-apt-timeouts.conf \
+    config/docker-npm-ci.sh \
     packages/server/Dockerfile \
     "${WORKSPACE_MANIFESTS[@]}" \
     packages/shared/dist \
@@ -135,11 +170,15 @@ fingerprint_api() {
 }
 
 fingerprint_graphql() {
+  local prod_fp
+  prod_fp="$(read_fp docker-prod-deps)"
   hash_paths \
+    config/docker.npmrc \
     packages/graphql/Dockerfile \
     "${WORKSPACE_MANIFESTS[@]}" \
     packages/shared/dist \
-    packages/graphql/dist
+    packages/graphql/dist \
+    "$prod_fp"
 }
 
 fingerprint_ui() {
@@ -281,6 +320,16 @@ run_docker() {
   if [[ ${#dirty[@]} -eq 0 ]]; then
     echo "host-build: nothing to build"
     return 0
+  fi
+
+  local need_prod_deps=0
+  for svc in "${dirty[@]}"; do
+  case "$svc" in
+    api | graphql) need_prod_deps=1 ;;
+  esac
+  done
+  if [[ "$need_prod_deps" -eq 1 ]]; then
+    ensure_docker_prod_deps
   fi
 
   local -a build_args=()

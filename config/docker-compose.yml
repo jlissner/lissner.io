@@ -4,6 +4,7 @@ services:
     build:
       context: .
       dockerfile: packages/server/Dockerfile
+      network: host
     ports:
       - "${SERVER_PORT}:${SERVER_PORT}"
     volumes:
@@ -110,6 +111,7 @@ services:
     build:
       context: .
       dockerfile: packages/graphql/Dockerfile
+      network: host
     ports:
       - "${VITE_GRAPHQL_PORT}:${VITE_GRAPHQL_PORT}"
     environment:

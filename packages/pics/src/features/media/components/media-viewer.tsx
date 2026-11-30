@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { isText } from "./media-viewer/media-utils";
 import { MediaViewerContent } from "./media-viewer/media-viewer-content";
 import type { MediaItem } from "./media-viewer/media-utils";
@@ -7,82 +7,43 @@ import { ModalPanel, ModalRoot } from "@/components/ui/modal";
 
 interface MediaViewerProps {
   item: MediaItem | null;
-  items: MediaItem[];
-  onSelectItem: (item: MediaItem) => void;
+  /** Global index in the result set, or null for a deep link we cannot place. */
+  index: number | null;
+  totalCount: number;
+  onSelectIndex: (index: number) => void;
   onClose: () => void;
   onUpdate?: () => void;
   onDelete?: (id: string) => Promise<void>;
-  hasMoreItems?: boolean;
-  onLoadMore?: () => Promise<void>;
 }
 
+/**
+ * Navigates by global index rather than by scanning a loaded array, because only
+ * the pages around the current item are ever loaded. The gallery keeps the
+ * neighbouring pages warm, so stepping never has to wait on a fetch.
+ */
 export function MediaViewer({
   item,
-  items,
-  onSelectItem,
+  index,
+  totalCount,
+  onSelectIndex,
   onClose,
   onUpdate,
   onDelete,
-  hasMoreItems = false,
-  onLoadMore,
 }: MediaViewerProps) {
   const [textContent, setTextContent] = useState<string | null>(null);
   const [textError, setTextError] = useState<string | null>(null);
   const [taggingMode, setTaggingMode] = useState(false);
-  const pendingNextRef = useRef(false);
-  const loadingMoreRef = useRef(false);
 
-  const itemId = item?.id ?? "";
-  const index = useMemo(
-    () => (itemId ? items.findIndex((x) => x.id === itemId) : -1),
-    [items, itemId],
-  );
-  const prevItem = index > 0 ? items[index - 1] : null;
-  const nextItem =
-    index >= 0 && index < items.length - 1 ? items[index + 1] : null;
-  const hasNext = nextItem != null || hasMoreItems;
-
-  const loadMoreIfNeeded = useCallback(async () => {
-    if (!hasMoreItems || !onLoadMore || loadingMoreRef.current) return;
-    loadingMoreRef.current = true;
-    try {
-      await onLoadMore();
-    } finally {
-      loadingMoreRef.current = false;
-    }
-  }, [hasMoreItems, onLoadMore]);
+  const hasPrev = index != null && index > 0;
+  const hasNext = index != null && index < totalCount - 1;
 
   const goPrev = useCallback(() => {
-    if (!prevItem) return;
-    onSelectItem(prevItem);
-  }, [onSelectItem, prevItem]);
+    if (index != null && index > 0) onSelectIndex(index - 1);
+  }, [index, onSelectIndex]);
 
   const goNext = useCallback(() => {
-    if (nextItem) {
-      onSelectItem(nextItem);
-      return;
-    }
-    if (!hasMoreItems || !onLoadMore) return;
-    pendingNextRef.current = true;
-    void loadMoreIfNeeded();
-  }, [nextItem, hasMoreItems, onLoadMore, onSelectItem, loadMoreIfNeeded]);
-
-  useEffect(() => {
-    if (index < 0 || index !== items.length - 1 || !hasMoreItems) return;
-    void loadMoreIfNeeded();
-  }, [index, items.length, hasMoreItems, loadMoreIfNeeded]);
-
-  useEffect(() => {
-    if (!pendingNextRef.current || index < 0) return;
-    if (!hasMoreItems) {
-      pendingNextRef.current = false;
-      return;
-    }
-    if (index < items.length - 1) {
-      pendingNextRef.current = false;
-      onSelectItem(items[index + 1]!);
-    }
-  }, [items, index, onSelectItem, hasMoreItems]);
+    if (index != null && index < totalCount - 1) onSelectIndex(index + 1);
+  }, [index, totalCount, onSelectIndex]);
 
   useEffect(() => {
     if (!item) return;
@@ -116,7 +77,7 @@ export function MediaViewer({
       >
         <MediaViewerContent
           item={item}
-          prevItem={prevItem}
+          hasPrev={hasPrev}
           hasNext={hasNext}
           goPrev={goPrev}
           goNext={goNext}
