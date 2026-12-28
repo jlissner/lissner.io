@@ -10,12 +10,7 @@ import {
   TimelineDaysResponse,
 } from "@lissner/shared";
 import type { GalleryScope } from "./lib/gallery-scope";
-import {
-  FaceBox,
-  TaggedFace,
-} from "./components/media-viewer/media-viewer-types";
-import type { Person } from "../people/components/people-types";
-
+import type { FaceBox, TaggedFace } from "./lib/media-viewer-types";
 type ErrorBody = { error?: unknown };
 
 async function toApiError(res: Response, fallback: string): Promise<ApiError> {
@@ -194,10 +189,6 @@ export function reassignPersonToNewInMedia(
       method: "POST",
     },
   );
-}
-
-export function listPeopleForTagging(): Promise<Person[]> {
-  return apiJson<Person[]>("/people");
 }
 
 export async function bulkPatchDateTaken(

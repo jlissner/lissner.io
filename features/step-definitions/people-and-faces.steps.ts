@@ -66,6 +66,27 @@ When(
   },
 );
 
+When("I draw a new face tag on the photo", function () {
+  // UI-only: deferred
+});
+
+Then("the person selector appears next to that face tag", function () {
+  const frame = readFileSync(
+    "packages/pics/src/features/media/components/media-viewer/viewer-still-image-frame.tsx",
+    "utf-8",
+  );
+  assert.match(
+    frame,
+    /viewer-content__face-wrap/,
+    "Expected the photo to stay in the face wrap used for tag layout",
+  );
+  assert.doesNotMatch(
+    frame,
+    /faceOverlay \?/,
+    "Expected tagging overlay not to remount the photo under the assign bar",
+  );
+});
+
 Then(
   "that assignment is saved and reflected when I reload faces for the item",
   function () {

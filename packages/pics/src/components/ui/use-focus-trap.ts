@@ -1,4 +1,9 @@
 import { useEffect, useRef, type RefObject } from "react";
+import {
+  isTopFocusTrap,
+  registerFocusTrap,
+  unregisterFocusTrap,
+} from "./focus-trap-stack";
 
 const FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -21,6 +26,8 @@ export function useFocusTrap(
     if (!enabled) return;
     const root = rootRef.current;
     if (!root) return;
+    const trapToken = {};
+    registerFocusTrap(trapToken);
     const prev = document.activeElement;
     const prevActive = prev instanceof HTMLElement ? prev : null;
 
@@ -28,6 +35,7 @@ export function useFocusTrap(
     if (focusables[0]) focusables[0].focus();
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (!isTopFocusTrap(trapToken)) return;
       if (e.key === "Escape" && onEscapeRef.current) {
         e.preventDefault();
         e.stopPropagation();
@@ -61,6 +69,7 @@ export function useFocusTrap(
     document.addEventListener("keydown", onKeyDown);
     return () => {
       document.removeEventListener("keydown", onKeyDown);
+      unregisterFocusTrap(trapToken);
       prevActive?.focus();
     };
   }, [enabled, rootRef]);

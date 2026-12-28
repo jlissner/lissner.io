@@ -12,14 +12,10 @@ export function ViewerStillImageFrame({
   return (
     <div className="viewer-content__image-wrap">
       <div className="viewer-content__image-inner">
-        {faceOverlay ? (
-          <div className="viewer-content__face-wrap">
-            {children}
-            {faceOverlay}
-          </div>
-        ) : (
-          children
-        )}
+        <div className="viewer-content__face-wrap">
+          {children}
+          {faceOverlay}
+        </div>
       </div>
     </div>
   );

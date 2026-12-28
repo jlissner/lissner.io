@@ -1,11 +1,19 @@
-import { prependApiUrl } from "@/api";
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
+import { prependApiUrl } from "@/api";
 import { formatLocalDateTimeMediumShort } from "@/lib/local-datetime.js";
-import { getMediaDetails, patchMediaDateTaken, putMediaTags } from "../../api";
+import { patchMediaDateTaken, putMediaTags } from "../../api";
+import { useMediaDetailsQuery } from "../../hooks/use-media-viewer-queries";
+import { mediaDetailsQueryKey } from "../../lib/media-viewer-queries";
 import { TagAddInput } from "../TagAddInput";
 import type { MediaItem } from "./media-utils";
-import { MediaDetailsApiResponse, MediaPatchResponse } from "@lissner/shared";
+import {
+  errorMessageFromPatchResponse,
+  isoToDateAndTimeInputs,
+  parseDateTakenForm,
+  parseMediaPatchResponse,
+} from "./media-viewer-date-taken";
+import type { MediaDetailsApiResponse } from "@lissner/shared";
 type MediaDetails = MediaDetailsApiResponse;
 
 function formatFileSize(bytes: number): string {
@@ -20,134 +28,21 @@ function formatLocation(lat: number, lng: number): string {
   return `${Math.abs(lat).toFixed(5)}° ${latDir}, ${Math.abs(lng).toFixed(5)}° ${lngDir}`;
 }
 
-function isoToDateAndTimeInputs(iso: string | null | undefined): {
-  date: string;
-  time: string;
-} {
-  if (!iso) return { date: "", time: "" };
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return { date: "", time: "" };
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return {
-    date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,
-    time: `${pad(d.getHours())}:${pad(d.getMinutes())}`,
-  };
-}
-
-type DateTakenParseResult =
-  | { kind: "clear" }
-  | { kind: "ok"; at: Date }
-  | { kind: "error"; message: string };
-
-/** Empty date clears. Missing time defaults to 12:00 in the local timezone. */
-function parseDateTakenForm(
-  datePart: string,
-  timePart: string,
-): DateTakenParseResult {
-  const dTrim = datePart.trim();
-  const tTrim = timePart.trim();
-  if (dTrim === "") {
-    if (tTrim !== "") {
-      return {
-        kind: "error",
-        message: "Select a date, or clear the time field before saving.",
-      };
-    }
-    return { kind: "clear" };
-  }
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dTrim)) {
-    return {
-      kind: "error",
-      message: "Enter a valid date (year, month, and day).",
-    };
-  }
-  const parts = dTrim.split("-").map((s) => Number(s));
-  const y = parts[0];
-  const mo = parts[1];
-  const day = parts[2];
-  if (parts.some((n) => Number.isNaN(n))) {
-    return {
-      kind: "error",
-      message: "Enter a valid date (year, month, and day).",
-    };
-  }
-  const clock =
-    tTrim === ""
-      ? ({ hh: 12, mm: 0, ss: 0 } as const)
-      : (() => {
-          const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(tTrim);
-          if (!m) return null;
-          const hh = Number(m[1]);
-          const mm = Number(m[2]);
-          const ss = m[3] != null ? Number(m[3]) : 0;
-          if (
-            [hh, mm, ss].some((n) => Number.isNaN(n)) ||
-            hh > 23 ||
-            mm > 59 ||
-            ss > 59
-          ) {
-            return null;
-          }
-          return { hh, mm, ss } as const;
-        })();
-  if (clock === null) {
-    return {
-      kind: "error",
-      message:
-        "Enter a valid time (hours and minutes), or leave time blank to use 12:00 noon on that day.",
-    };
-  }
-  const at = new Date(y, mo - 1, day, clock.hh, clock.mm, clock.ss, 0);
-  if (
-    at.getFullYear() !== y ||
-    at.getMonth() !== mo - 1 ||
-    at.getDate() !== day
-  ) {
-    return {
-      kind: "error",
-      message:
-        "That calendar date is not valid (for example, there is no February 30).",
-    };
-  }
-  return { kind: "ok", at };
-}
-
-function errorMessageFromPatchResponse(raw: string, status: number): string {
-  if (!raw.trim()) {
-    return `Could not save the date (${status}). The server did not return a message.`;
-  }
-  const parsed = (() => {
-    try {
-      return JSON.parse(raw) as { error?: unknown };
-    } catch {
-      return null;
-    }
-  })();
-  if (
-    parsed &&
-    typeof parsed.error === "string" &&
-    parsed.error.trim() !== ""
-  ) {
-    return parsed.error;
-  }
-  return `Could not save the date (${status}). ${raw.trim().slice(0, 240)}`;
-}
+const EMPTY_TAGS: string[] = [];
 
 interface MediaViewerDetailsProps {
   item: MediaItem;
-  refreshTrigger?: number;
   onMetadataUpdated?: () => void;
 }
 
 export function MediaViewerDetails({
   item,
-  refreshTrigger = 0,
   onMetadataUpdated,
 }: MediaViewerDetailsProps) {
   const queryClient = useQueryClient();
-  const [details, setDetails] = useState<MediaDetails | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const detailsQuery = useMediaDetailsQuery(item.id);
+  const details = detailsQuery.data ?? null;
+  const tags = details?.tags ?? EMPTY_TAGS;
   const [editingDateTaken, setEditingDateTaken] = useState(false);
   const [dateTakenDate, setDateTakenDate] = useState("");
   const [dateTakenTime, setDateTakenTime] = useState("");
@@ -155,71 +50,60 @@ export function MediaViewerDetails({
   const [dateTakenEditError, setDateTakenEditError] = useState<string | null>(
     null,
   );
-  const [workingTags, setWorkingTags] = useState<string[]>([]);
   const [tagDraft, setTagDraft] = useState("");
   const [tagsSaving, setTagsSaving] = useState(false);
   const [tagsError, setTagsError] = useState<string | null>(null);
 
-  const loadDetails = useCallback(() => {
-    setLoading(true);
-    setError(null);
-    getMediaDetails(item.id)
-      .then(setDetails)
-      .catch((err) => {
-        console.error({ err, mediaId: item.id }, "Media details load failed");
-        setError("Could not load details");
-      })
-      .finally(() => setLoading(false));
-  }, [item.id]);
-
-  useEffect(() => {
-    loadDetails();
-  }, [item.id, refreshTrigger, loadDetails]);
-
-  useEffect(() => {
-    if (!details || details.id !== item.id) return;
-    setWorkingTags(details.tags ? [...details.tags] : []);
-    setTagDraft("");
-    setTagsError(null);
-  }, [item.id, details, refreshTrigger]);
+  const writeDetails = useCallback(
+    (update: (prev: MediaDetails) => MediaDetails) => {
+      queryClient.setQueryData<MediaDetails>(
+        mediaDetailsQueryKey(item.id),
+        (prev) => (prev ? update(prev) : prev),
+      );
+    },
+    [item.id, queryClient],
+  );
 
   const persistTags = useCallback(
-    async (tags: string[]) => {
+    async (nextTags: string[]) => {
       setTagsSaving(true);
       setTagsError(null);
+      writeDetails((prev) => ({ ...prev, tags: nextTags }));
       try {
-        await putMediaTags(item.id, { tags });
+        await putMediaTags(item.id, { tags: nextTags });
         await queryClient.invalidateQueries({ queryKey: ["mediaTags"] });
-        setDetails((prev) => (prev ? { ...prev, tags } : prev));
+        await queryClient.invalidateQueries({
+          queryKey: mediaDetailsQueryKey(item.id),
+        });
         onMetadataUpdated?.();
       } catch (e) {
         setTagsError(e instanceof Error ? e.message : "Could not save tags");
-        loadDetails();
+        await queryClient.invalidateQueries({
+          queryKey: mediaDetailsQueryKey(item.id),
+        });
       } finally {
         setTagsSaving(false);
       }
     },
-    [item.id, loadDetails, onMetadataUpdated, queryClient],
+    [item.id, onMetadataUpdated, queryClient, writeDetails],
   );
 
   const addDraftTag = useCallback(() => {
     const raw = tagDraft.trim().toLowerCase();
     if (!raw || tagsSaving) return;
     setTagDraft("");
-    if (workingTags.includes(raw)) return;
-    const next = [...workingTags, raw].sort((a, b) => a.localeCompare(b));
-    setWorkingTags(next);
+    if (tags.includes(raw)) return;
+    const next = [...tags, raw].sort((a, b) => a.localeCompare(b));
     void persistTags(next);
-  }, [tagDraft, tagsSaving, workingTags, persistTags]);
+  }, [tagDraft, tagsSaving, tags, persistTags]);
 
   const removeTag = useCallback(
     (tag: string) => {
       if (tagsSaving) return;
-      const next = workingTags.filter((t) => t !== tag);
-      setWorkingTags(next);
+      const next = tags.filter((t) => t !== tag);
       void persistTags(next);
     },
-    [tagsSaving, workingTags, persistTags],
+    [tagsSaving, tags, persistTags],
   );
 
   const beginEditDateTaken = useCallback(() => {
@@ -250,45 +134,47 @@ export function MediaViewerDetails({
           : ({ dateTaken: parsed.at.toISOString() } as const);
       setDateTakenSaving(true);
       setDateTakenEditError(null);
-      const res = await patchMediaDateTaken(item.id, body);
-      const rawBody = await res.text();
-      setDateTakenSaving(false);
-      if (!res.ok) {
-        setDateTakenEditError(
-          errorMessageFromPatchResponse(rawBody, res.status),
-        );
-        return;
-      }
-      const data = (() => {
-        try {
-          return JSON.parse(rawBody) as unknown;
-        } catch {
-          return null;
+      try {
+        const res = await patchMediaDateTaken(item.id, body);
+        const rawBody = await res.text();
+        if (!res.ok) {
+          setDateTakenEditError(
+            errorMessageFromPatchResponse(rawBody, res.status),
+          );
+          return;
         }
-      })();
-      if (
-        data === null ||
-        typeof data !== "object" ||
-        !("dateTaken" in data) ||
-        (typeof (data as MediaPatchResponse).dateTaken !== "string" &&
-          (data as MediaPatchResponse).dateTaken !== null)
-      ) {
+        const patch = parseMediaPatchResponse(rawBody);
+        if (!patch) {
+          setDateTakenEditError(
+            "The date may have saved, but the server response was not valid. Refresh the page to confirm.",
+          );
+          return;
+        }
+        writeDetails((prev) => ({ ...prev, dateTaken: patch.dateTaken }));
+        await queryClient.invalidateQueries({
+          queryKey: mediaDetailsQueryKey(item.id),
+        });
+        setEditingDateTaken(false);
+        onMetadataUpdated?.();
+      } catch (e) {
         setDateTakenEditError(
-          "The date may have saved, but the server response was not valid. Refresh the page to confirm.",
+          e instanceof Error ? e.message : "Could not save the date",
         );
-        return;
+      } finally {
+        setDateTakenSaving(false);
       }
-      const patch = data as MediaPatchResponse;
-      setDetails((prev) =>
-        prev ? { ...prev, dateTaken: patch.dateTaken } : prev,
-      );
-      setEditingDateTaken(false);
-      onMetadataUpdated?.();
     },
-    [dateTakenDate, dateTakenTime, item.id, onMetadataUpdated],
+    [
+      dateTakenDate,
+      dateTakenTime,
+      item.id,
+      onMetadataUpdated,
+      queryClient,
+      writeDetails,
+    ],
   );
 
-  if (loading) {
+  if (detailsQuery.isLoading) {
     return (
       <div className="viewer-details">
         <h3 className="viewer-details__title">Details</h3>
@@ -297,13 +183,11 @@ export function MediaViewerDetails({
     );
   }
 
-  if (error || !details) {
+  if (!details) {
     return (
       <div className="viewer-details">
         <h3 className="viewer-details__title">Details</h3>
-        <p className="viewer-details__muted">
-          {error ?? "No details available"}
-        </p>
+        <p className="viewer-details__muted">Could not load details</p>
       </div>
     );
   }
@@ -325,7 +209,7 @@ export function MediaViewerDetails({
         <dt className="viewer-details__term">Tags</dt>
         <dd className="viewer-details__value">
           <div className="viewer-details__tags">
-            {workingTags.map((t) => (
+            {tags.map((t) => (
               <span key={t} className="viewer-details__tag">
                 #{t}
                 <button
@@ -345,7 +229,7 @@ export function MediaViewerDetails({
               value={tagDraft}
               onChange={setTagDraft}
               onAdd={addDraftTag}
-              excludeTags={workingTags}
+              excludeTags={tags}
               disabled={tagsSaving}
               saving={tagsSaving}
               suggestionsListId="viewer-tag-suggestions"

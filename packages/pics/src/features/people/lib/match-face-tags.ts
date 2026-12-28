@@ -1,5 +1,5 @@
 import type { PersonMediaPreviewItem } from "@lissner/shared";
-import type { FaceBox } from "@/features/media/components/media-viewer/media-viewer-types";
+import type { FaceBox } from "@/features/media/lib/media-viewer-types";
 
 const PERSON_FACE_TAG_PAGE = 500;
 

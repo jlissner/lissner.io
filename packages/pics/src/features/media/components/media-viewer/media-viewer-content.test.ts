@@ -4,7 +4,7 @@ import path from "path";
 
 describe("media-viewer mobile gestures", () => {
   it("uses unified gesture hook on the media area only", () => {
-    const filePath = path.join(__dirname, "media-viewer-content.tsx");
+    const filePath = path.join(__dirname, "media-viewer-media.tsx");
     const contents = readFileSync(filePath, "utf-8");
     expect(contents).toContain("useViewerGestures");
     expect(contents).toContain(
@@ -15,11 +15,26 @@ describe("media-viewer mobile gestures", () => {
   });
 
   it("marks details controls as gesture-excluded", () => {
-    const contentPath = path.join(__dirname, "media-viewer-content.tsx");
+    const detailsPath = path.join(__dirname, "media-viewer-details-pane.tsx");
     const actionsPath = path.join(__dirname, "media-viewer-actions.tsx");
-    const content = readFileSync(contentPath, "utf-8");
+    const details = readFileSync(detailsPath, "utf-8");
     const actions = readFileSync(actionsPath, "utf-8");
-    expect(content).toContain("data-viewer-gesture-ignore");
+    expect(details).toContain("data-viewer-gesture-ignore");
     expect(actions).toContain("Details & tags");
+  });
+
+  it("traps focus in nested tagging dialogs", () => {
+    const reassign = readFileSync(
+      path.join(__dirname, "media-viewer-reassign-modal.tsx"),
+      "utf-8",
+    );
+    const videoTagging = readFileSync(
+      path.join(__dirname, "media-viewer-video-tagging-modal.tsx"),
+      "utf-8",
+    );
+    expect(reassign).toContain("<ModalPanel");
+    expect(reassign).toContain("onEscape={onCancel}");
+    expect(videoTagging).toContain("<ModalPanel");
+    expect(videoTagging).toContain("onEscape={onClose}");
   });
 });

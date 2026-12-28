@@ -1,16 +1,14 @@
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { errorMessage } from "@/api";
 import { Button } from "@/components/ui/button";
+import { ModalPanel } from "@/components/ui/modal";
 import {
   PersonSelect,
   type PersonSelectValue,
 } from "@/features/people/components/PersonSelect";
-import { createPerson } from "@/features/people/api";
-import {
-  addPersonToMedia,
-  getMediaDetails,
-  removePersonFromMedia,
-} from "@/features/media/api";
+import { useCreatePerson } from "@/features/people/hooks/use-create-person";
+import { addPersonToMedia, removePersonFromMedia } from "@/features/media/api";
+import { useMediaDetailsQuery } from "@/features/media/hooks/use-media-viewer-queries";
 
 interface MediaViewerVideoTaggingModalProps {
   mediaId: string;
@@ -19,44 +17,50 @@ interface MediaViewerVideoTaggingModalProps {
   onChanged: () => void;
 }
 
+function taggedPeopleWithIds(
+  taggedPeople: string[],
+  people: Array<{ id: number; name: string }>,
+): Array<{ name: string; personId: number | null }> {
+  return taggedPeople.map((name) => {
+    const matches = people.filter((p) => p.name === name);
+    if (matches.length === 1) return { name, personId: matches[0].id };
+    return { name, personId: null };
+  });
+}
+
+async function personIdFromSelectValue(
+  value: PersonSelectValue,
+  createPerson: (name: string) => Promise<{ id: number }>,
+  setSaving: (saving: boolean) => void,
+): Promise<number> {
+  if (typeof value === "number") return value;
+  setSaving(true);
+  const result = await createPerson(value.createName);
+  return result.id;
+}
+
 export function MediaViewerVideoTaggingModal({
   mediaId,
   people,
   onClose,
   onChanged,
 }: MediaViewerVideoTaggingModalProps) {
-  const [loading, setLoading] = useState(false);
+  const detailsQuery = useMediaDetailsQuery(mediaId);
+  const createPerson = useCreatePerson();
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [taggedPeople, setTaggedPeople] = useState<string[]>([]);
-
-  const loadTaggedPeople = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const details = await getMediaDetails(mediaId);
-      setTaggedPeople(details.people ?? []);
-    } catch {
-      setError("Could not load tagged people");
-      setTaggedPeople([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [mediaId]);
-
-  useEffect(() => {
-    void loadTaggedPeople();
-  }, [loadTaggedPeople]);
-
-  const taggedPeopleWithIds = taggedPeople.map((name) => {
-    const matches = people.filter((p) => p.name === name);
-    if (matches.length === 1) return { name, personId: matches[0].id };
-    return { name, personId: null };
-  });
+  const taggedPeople = detailsQuery.data?.people ?? [];
+  const loading = detailsQuery.isFetching || saving;
+  const loadError = detailsQuery.isError
+    ? "Could not load tagged people"
+    : null;
+  const shownError = error ?? loadError;
+  const tagged = taggedPeopleWithIds(taggedPeople, people);
 
   const handleRemove = async (personId: number) => {
+    setError(null);
     try {
       await removePersonFromMedia(mediaId, personId);
-      await loadTaggedPeople();
       onChanged();
     } catch (err) {
       setError(errorMessage(err, "Failed to remove tag"));
@@ -64,29 +68,24 @@ export function MediaViewerVideoTaggingModal({
   };
 
   const handleAdd = async (value: PersonSelectValue) => {
+    setError(null);
     try {
-      const personId =
-        typeof value === "number"
-          ? value
-          : await (async () => {
-              setLoading(true);
-              const result = await createPerson(value.createName);
-              return result.id;
-            })();
+      const personId = await personIdFromSelectValue(
+        value,
+        createPerson,
+        setSaving,
+      );
       await addPersonToMedia(mediaId, { personId });
-      await loadTaggedPeople();
       onChanged();
     } catch (err) {
       setError(errorMessage(err, "Failed to add tag"));
     } finally {
-      setLoading(false);
+      setSaving(false);
     }
   };
 
   return (
     <div
-      role="dialog"
-      aria-label="Tag people"
       onClick={(e) => e.stopPropagation()}
       style={{
         position: "fixed",
@@ -99,7 +98,9 @@ export function MediaViewerVideoTaggingModal({
         padding: 16,
       }}
     >
-      <div
+      <ModalPanel
+        onEscape={onClose}
+        aria-label="Tag people"
         style={{
           width: "min(520px, 95vw)",
           background: "var(--color-bg-elevated)",
@@ -136,20 +137,20 @@ export function MediaViewerVideoTaggingModal({
               Currently tagged
             </div>
             {loading && <div style={{ fontSize: "0.875rem" }}>Loading…</div>}
-            {error != null && (
+            {shownError != null && (
               <div
                 role="alert"
                 style={{ fontSize: "0.875rem", color: "var(--color-danger)" }}
               >
-                {error}
+                {shownError}
               </div>
             )}
-            {!loading && taggedPeopleWithIds.length === 0 && (
+            {!loading && tagged.length === 0 && (
               <div style={{ fontSize: "0.875rem" }}>No one tagged yet.</div>
             )}
-            {!loading && taggedPeopleWithIds.length > 0 && (
+            {!loading && tagged.length > 0 && (
               <ul style={{ margin: 0, paddingLeft: 18 }}>
-                {taggedPeopleWithIds.map((p) => (
+                {tagged.map((p) => (
                   <li
                     key={p.name}
                     style={{
@@ -208,7 +209,7 @@ export function MediaViewerVideoTaggingModal({
             />
           </div>
         </div>
-      </div>
+      </ModalPanel>
     </div>
   );
 }

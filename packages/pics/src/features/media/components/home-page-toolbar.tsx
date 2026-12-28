@@ -9,6 +9,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { listPeople } from "@/features/people/api";
+import { peopleQueryKey } from "@/features/people/lib/people-query-key";
 import type { PersonSummary } from "@lissner/shared";
 import { listMediaTags } from "../api";
 import {
@@ -100,7 +101,7 @@ export function HomePageToolbar({
   });
 
   const peopleQuery = useQuery({
-    queryKey: ["people"],
+    queryKey: peopleQueryKey,
     queryFn: listPeople,
     staleTime: 60_000,
   });
