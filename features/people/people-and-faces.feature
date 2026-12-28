@@ -47,6 +47,12 @@ Feature: People and face assignment
     When I assign a face region to an existing person using the person selector
     Then that assignment is saved and reflected when I reload faces for the item
 
+  # Gap fill from bug: new face-tag person selector jumped to the top-left of the screen
+  Scenario: New face tag person selector appears next to the tag
+    Given I have an image open in the media viewer with detected faces
+    When I draw a new face tag on the photo
+    Then the person selector appears next to that face tag
+
   Scenario: Assign a face to a new person with a typed name
     Given I have an image open in the media viewer with detected faces
     When I type a new person's name in the person selector and assign the face
