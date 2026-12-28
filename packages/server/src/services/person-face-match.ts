@@ -6,7 +6,6 @@ import type {
   FaceMatchRunResponse,
 } from "@lissner/shared";
 import {
-  collectDescriptorsForPerson,
   isPlaceholderPersonName,
   mergeSuggestionsFromDescriptors,
 } from "./person-merge-suggestions.js";
@@ -24,8 +23,7 @@ async function getFirstImagePreviewForPerson(personId: number): Promise<{
     first.y != null &&
     first.width != null &&
     first.height != null &&
-    first.width > 0 &&
-    first.height > 0;
+    first.width > 0;
   return {
     mediaId: first.id,
     previewFaceCrop: hasBox,
@@ -35,19 +33,26 @@ async function getFirstImagePreviewForPerson(personId: number): Promise<{
   };
 }
 
+export type FaceMatchBatchOptions = {
+  onProgress?: (processed: number, total: number) => void;
+};
+
 /**
  * Compare every `Person …` placeholder to every named person and return a review queue.
- * Merging into a named person always requires an explicit user action (no silent auto-merge).
+ * Uses stored `image_people.descriptor` only (no Human re-detect during Match).
  */
-export async function runFaceMatchBatch(): Promise<FaceMatchRunResponse> {
+export async function runFaceMatchBatch(
+  options: FaceMatchBatchOptions = {},
+): Promise<FaceMatchRunResponse> {
   if (process.env.BDD_FACE_MATCH_STUB === "1") {
     const names = await db.getPersonNames();
     const ids = await db.getAllPersonIds();
     const ph = ids.find((id) => (names.get(id) ?? "").startsWith("Person"));
     const named = ids.find((id) => !(names.get(id) ?? "").startsWith("Person"));
     if (ph == null || named == null) {
-      return { autoMerged: [], reviewQueue: [] };
+      return { autoMerged: [], reviewQueue: [], descriptorsMissingCount: 0 };
     }
+    options.onProgress?.(1, 1);
     return {
       autoMerged: [],
       reviewQueue: [
@@ -65,47 +70,47 @@ export async function runFaceMatchBatch(): Promise<FaceMatchRunResponse> {
           previewFaceCrop: false,
         },
       ],
+      descriptorsMissingCount: 0,
     };
   }
 
   const sim = await getFaceSimilarityFn();
   const names = await db.getPersonNames();
   const allIds = await db.getAllPersonIds();
-  const BATCH_LIMIT = 100;
-  const placeholders = allIds
-    .filter((id) => {
-      const n = names.get(id) ?? `Person ${id}`;
-      return isPlaceholderPersonName(n);
-    })
-    .slice(0, BATCH_LIMIT);
+  const placeholders = allIds.filter((id) => {
+    const n = names.get(id) ?? `Person ${id}`;
+    return isPlaceholderPersonName(n);
+  });
   const namedIds = allIds.filter((id) => {
     const n = names.get(id) ?? `Person ${id}`;
     return !isPlaceholderPersonName(n);
   });
 
-  const placeholderDescriptors = new Map<number, number[][]>();
-  for (const id of placeholders) {
-    placeholderDescriptors.set(id, await collectDescriptorsForPerson(id));
-  }
+  const descriptorMap = await db.getAllStoredPersonDescriptors();
+  const namedDescriptors = new Map(
+    namedIds
+      .filter((id) => (descriptorMap.get(id) ?? []).length > 0)
+      .map((id) => [id, descriptorMap.get(id)!] as const),
+  );
 
-  const namedDescriptors = new Map<number, number[][]>();
-  for (const id of namedIds) {
-    namedDescriptors.set(id, await collectDescriptorsForPerson(id));
-  }
-
-  const namedDescriptorsForReview = new Map(namedDescriptors);
-
+  const total = placeholders.length;
   const reviewQueue: FaceMatchReviewItem[] = [];
-  for (const id of placeholders.sort((a, b) => a - b)) {
-    const src = placeholderDescriptors.get(id) ?? [];
+  let descriptorsMissingCount = 0;
+
+  const sorted = [...placeholders].sort((a, b) => a - b);
+  for (const [index, id] of sorted.entries()) {
+    const src = descriptorMap.get(id) ?? [];
     const placeholderName = names.get(id) ?? `Person ${id}`;
     const hasFaceDescriptors = src.length > 0;
+    if (!hasFaceDescriptors) {
+      descriptorsMissingCount++;
+    }
     const suggestions = hasFaceDescriptors
       ? mergeSuggestionsFromDescriptors(
           src,
           namedIds,
           names,
-          namedDescriptorsForReview,
+          namedDescriptors,
           sim,
         )
       : [];
@@ -122,6 +127,7 @@ export async function runFaceMatchBatch(): Promise<FaceMatchRunResponse> {
       previewFaceCrop: preview.previewFaceCrop,
       previewBox: preview.previewBox,
     });
+    options.onProgress?.(index + 1, total);
   }
 
   reviewQueue.sort((a, b) => {
@@ -131,5 +137,5 @@ export async function runFaceMatchBatch(): Promise<FaceMatchRunResponse> {
     return a.placeholderPersonId - b.placeholderPersonId;
   });
 
-  return { autoMerged: [], reviewQueue };
+  return { autoMerged: [], reviewQueue, descriptorsMissingCount };
 }

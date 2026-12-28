@@ -126,14 +126,18 @@ export async function triggerIndex(
   });
 }
 
-export function listMediaFaces(mediaId: string): Promise<{
+export function listMediaFaces(
+  mediaId: string,
+  options?: { redetect?: boolean },
+): Promise<{
   detected?: FaceBox[];
   tagged?: TaggedFace[];
 }> {
+  const qs = options?.redetect === true ? "?redetect=true" : "";
   return apiJson<{
     detected?: FaceBox[];
     tagged?: TaggedFace[];
-  }>(`/media/${mediaId}/faces`);
+  }>(`/media/${mediaId}/faces${qs}`);
 }
 
 export function addPersonToMedia(
@@ -155,6 +159,16 @@ export async function removePersonFromMedia(
     method: "DELETE",
   });
   if (!res.ok) throw await toApiError(res, "Failed to remove tag");
+}
+
+export async function confirmFaceTag(
+  mediaId: string,
+  personId: number,
+): Promise<void> {
+  const res = await apiFetch(`/media/${mediaId}/people/${personId}/confirm`, {
+    method: "POST",
+  });
+  if (!res.ok) throw await toApiError(res, "Failed to confirm tag");
 }
 
 export async function reassignPersonInMedia(

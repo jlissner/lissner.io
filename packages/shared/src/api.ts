@@ -108,6 +108,7 @@ export type PersonSummary = {
   id: number;
   name: string;
   photoCount: number;
+  faceTagCount: number;
   representativeMediaId: string | null;
 };
 
@@ -131,7 +132,15 @@ export type MergePeopleResponse = { merged: number; into: number };
 /** PUT /api/people/:id */
 export type UpdatePersonResponse = { id: number; name: string };
 
-/** POST /api/people/match-faces */
+/** POST /api/people/match-faces (202 — async job) */
+export type FaceMatchStartResponse = {
+  jobId: string;
+  started: boolean;
+  joined: boolean;
+};
+
+/** GET /api/people/match-faces/result/:jobId */
+/** POST /api/people/match-faces — legacy synchronous body; use GET result after job completes */
 type FaceMatchAutoMerged = {
   merged: number;
   into: number;
@@ -153,6 +162,8 @@ export type FaceMatchRunResponse = {
   /** @deprecated Always empty; merges require explicit user confirmation. */
   autoMerged: FaceMatchAutoMerged[];
   reviewQueue: FaceMatchReviewItem[];
+  /** Placeholders with no stored `image_people.descriptor` rows (re-index improves suggestions). */
+  descriptorsMissingCount?: number;
 };
 
 /** GET /api/admin/db-backups */

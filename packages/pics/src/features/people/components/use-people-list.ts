@@ -3,17 +3,16 @@ import type { Person } from "./people-types";
 import { listPeople } from "../api";
 
 interface UsePeopleListOptions {
-  initialSelectedId?: number | null;
+  selectedId: number | null;
+  setSelectedId: (id: number | null) => void;
 }
 
 export function usePeopleList({
-  initialSelectedId = null,
-}: UsePeopleListOptions = {}) {
+  selectedId,
+  setSelectedId,
+}: UsePeopleListOptions) {
   const [people, setPeople] = useState<Person[]>([]);
   const [loading, setLoading] = useState(true);
-  const [selectedId, setSelectedId] = useState<number | null>(
-    initialSelectedId,
-  );
 
   const fetchPeople = useCallback(async (options?: { silent?: boolean }) => {
     const silent = options?.silent === true;
@@ -28,6 +27,13 @@ export function usePeopleList({
   useEffect(() => {
     fetchPeople();
   }, [fetchPeople]);
+
+  useEffect(() => {
+    if (loading || selectedId == null) return;
+    if (!people.some((person) => person.id === selectedId)) {
+      setSelectedId(null);
+    }
+  }, [loading, people, selectedId, setSelectedId]);
 
   const selectedPerson = useMemo(
     () => people.find((person) => person.id === selectedId) ?? null,

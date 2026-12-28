@@ -21,8 +21,9 @@ export function GlobalActivityOverlay() {
 
   const indexing = activity.index.inProgress;
   const syncing = activity.sync.inProgress;
+  const faceMatching = activity.faceMatch.inProgress;
 
-  if (!indexing && !syncing) return null;
+  if (!indexing && !syncing && !faceMatching) return null;
 
   const indexProgress =
     activity.index.progressTotal > 0
@@ -31,6 +32,12 @@ export function GlobalActivityOverlay() {
   const indexElapsed = formatElapsed(activity.index.elapsedSeconds);
 
   const syncLast = activity.sync.lastResult;
+  const face = activity.faceMatch;
+  const faceProgress =
+    face.progressTotal > 0
+      ? `${face.progressProcessed}/${face.progressTotal}`
+      : null;
+  const faceElapsed = formatElapsed(face.elapsedSeconds);
 
   return (
     <>
@@ -60,6 +67,21 @@ export function GlobalActivityOverlay() {
               )}
               {indexElapsed && <span>{indexElapsed}</span>}
               {!indexProgress && !indexElapsed && <span>Running…</span>}
+            </div>
+          </div>
+        )}
+        {faceMatching && (
+          <div className="activity-overlay__block">
+            <div className="activity-overlay__title">Face matching</div>
+            <div className="activity-overlay__meta">
+              {faceProgress && <span>{faceProgress}</span>}
+              {faceProgress && faceElapsed && (
+                <span className="activity-overlay__sep" aria-hidden>
+                  ·
+                </span>
+              )}
+              {faceElapsed && <span>{faceElapsed}</span>}
+              {!faceProgress && !faceElapsed && <span>Running…</span>}
             </div>
           </div>
         )}

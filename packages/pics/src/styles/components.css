@@ -1897,10 +1897,22 @@
   pointer-events: auto;
 }
 
+.detail__thumb-wrap--selected .detail__thumb-checkbox-wrap {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 @media (hover: hover) and (pointer: fine) {
   .detail__thumb-wrap:hover .detail__thumb-checkbox-wrap,
   .detail__thumb-wrap:focus-within .detail__thumb-checkbox-wrap {
     opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .detail__thumb-checkbox-wrap {
+    opacity: 0.9;
     pointer-events: auto;
   }
 }
@@ -2842,7 +2854,7 @@
 
 /* ========== Match faces wizard ========== */
 .match-faces-modal {
-  max-width: 28rem;
+  max-width: 36rem;
   width: calc(100vw - 2rem);
 }
 
@@ -2958,6 +2970,90 @@
 .match-faces-modal__top {
   margin: 0;
   font-size: var(--text-sm);
+}
+
+.match-faces-modal__face-count {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--color-text);
+}
+
+.match-faces-modal__faces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
+}
+
+.match-faces-modal__face-item {
+  position: relative;
+  width: 56px;
+  height: 56px;
+}
+
+.match-faces-modal__face-check {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  cursor: pointer;
+}
+
+.match-faces-modal__face-check input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--color-primary);
+  cursor: pointer;
+}
+
+.match-faces-modal__face {
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--color-bg-subtle);
+  cursor: pointer;
+}
+
+.match-faces-modal__face-item .match-faces-modal__face {
+  width: 100%;
+  height: 100%;
+}
+
+.match-faces-modal__selection {
+  margin: 0 0 var(--space-4);
+}
+
+.match-faces-modal__assign {
+  flex: 1 1 12rem;
+  min-width: 12rem;
+}
+
+.match-faces-modal__face--selected {
+  border-color: var(--color-primary);
+}
+
+.match-faces-modal__face:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.match-faces-modal__face-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .match-faces-modal__actions-grid {

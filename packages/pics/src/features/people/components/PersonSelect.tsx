@@ -41,6 +41,15 @@ const defaultStyle: CSSProperties = {
 const DROPDOWN_MAX_HEIGHT = 200;
 const VIEWPORT_MARGIN = 8;
 
+function personSelectPlaceholder(
+  placeholder: string | undefined,
+  allowCreate: boolean,
+): string {
+  if (placeholder) return placeholder;
+  if (allowCreate) return "Type to search or create...";
+  return "Type to search...";
+}
+
 function measureDropdownLayout(wrapper: HTMLDivElement): {
   placement: "above" | "below";
   maxHeight: number;
@@ -94,6 +103,7 @@ export function PersonSelect({
   );
 
   const showCreateOption =
+    allowCreate &&
     inputValue.length > 0 &&
     !sorted.some((p) => p.name.toLowerCase() === inputValue.toLowerCase());
 
@@ -240,32 +250,8 @@ export function PersonSelect({
     }
   }, [activeIndex]);
 
-  if (!allowCreate) {
-    return (
-      <select
-        onChange={(e) => handleSelect(e.target.value)}
-        disabled={disabled}
-        className={className}
-        id={id}
-        aria-label={ariaLabel}
-        style={style}
-      >
-        {placeholder && <option value="">{placeholder}</option>}
-        {sorted.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.name}
-          </option>
-        ))}
-        {extraOptions?.map((opt) => (
-          <option key={opt.value} value={opt.value}>
-            {opt.label}
-          </option>
-        ))}
-      </select>
-    );
-  }
-
   const combinedStyle = { ...defaultStyle, ...(style || {}) };
+  const inputPlaceholder = personSelectPlaceholder(placeholder, allowCreate);
 
   return (
     <div
@@ -284,7 +270,7 @@ export function PersonSelect({
         }}
         onFocus={() => inputValue && setIsOpen(true)}
         onKeyDown={handleKeyDown}
-        placeholder={placeholder || "Type to search or create..."}
+        placeholder={inputPlaceholder}
         disabled={disabled}
         className={className}
         id={id}

@@ -3,6 +3,7 @@ import type {
   CreatePersonResponse,
   DeletePersonResponse,
   FaceMatchRunResponse,
+  FaceMatchStartResponse,
   MergePeopleResponse,
   PersonMediaPreviewItem,
   PersonSummary,
@@ -87,10 +88,18 @@ export function deletePersonViaDirectory(
   });
 }
 
-export function runMatchFaces(): Promise<FaceMatchRunResponse> {
-  return apiJson<FaceMatchRunResponse>("/people/match-faces", {
+export function startMatchFaces(): Promise<FaceMatchStartResponse> {
+  return apiJson<FaceMatchStartResponse>("/people/match-faces", {
     method: "POST",
   });
+}
+
+export function fetchMatchFacesResult(
+  jobId: string,
+): Promise<FaceMatchRunResponse> {
+  return apiJson<FaceMatchRunResponse>(
+    `/people/match-faces/result/${encodeURIComponent(jobId)}`,
+  );
 }
 
 export async function removeTagFromMedia(

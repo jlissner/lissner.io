@@ -86,3 +86,20 @@ Feature: People and face assignment
     Given a person has associated media
     When I select multiple photos on that person's detail and cancel removing their tags
     Then those photos still appear in that person's preview
+
+  Scenario: Bulk remove selected face tags during match review
+    Given a match review lists several face tags for one person
+    When I select multiple face tags in match review and remove them
+    Then those face tags are no longer on that person
+    And the remaining face tags stay on that person
+
+  Scenario: Cancel bulk remove of face tags during match review
+    Given a match review lists several face tags for one person
+    When I select multiple face tags in match review and cancel removing them
+    Then those face tags stay on that person
+
+  Scenario: Assign selected face tags to an existing person during match review
+    Given a match review lists several face tags for one person
+    When I select some face tags in match review and assign them to an existing person
+    Then those face tags move to that person
+    And the unchecked face tags stay so they can be merged into a second person

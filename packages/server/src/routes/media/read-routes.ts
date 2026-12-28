@@ -93,7 +93,9 @@ mediaReadRouter.get("/:id", async (req, res) => {
 mediaReadRouter.get("/:id/faces", async (req, res) => {
   const { id } = mediaIdParamSchema.parse(req.params);
   if (await rejectHiddenSoftDeleted(req, res, id)) return;
-  const out = await getFacesPayloadForMedia(id);
+  const redetect = req.query.redetect === "true" || req.query.redetect === "1";
+  const out = await getFacesPayloadForMedia(id, { redetect });
+  res.setHeader("X-Face-Redetect", redetect ? "1" : "0");
 
   if (!out.ok) {
     if (out.reason === "not_found") {

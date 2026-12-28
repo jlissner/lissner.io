@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@/api";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
 import { runBulkIndex } from "@/features/media/api";
 import { MEDIA_URL_QUERY_KEY } from "@/features/media/lib/media-viewer-url";
@@ -15,6 +16,7 @@ import { fileIssueCodeLabel, formatBytes } from "../../lib/format";
 const FILE_ISSUES_KEY = ["admin", "fileIssues"];
 
 export function FileIssuesTab() {
+  const { confirm } = useConfirm();
   const { showToast } = useToast();
   const queryClient = useQueryClient();
   const fileIssuesQuery = useQuery({
@@ -55,13 +57,13 @@ export function FileIssuesTab() {
     mediaId: string,
     originalName: string,
   ) => {
-    if (
-      !confirm(
-        `Permanently delete “${originalName}” from the library? This cannot be undone.`,
-      )
-    ) {
-      return;
-    }
+    const accepted = await confirm({
+      message: `Permanently delete “${originalName}” from the library? This cannot be undone.`,
+      title: "Delete permanently",
+      confirmLabel: "Delete",
+      variant: "danger",
+    });
+    if (!accepted) return;
     try {
       await permanentlyDeleteMedia(mediaId);
       await invalidateFileIssues();

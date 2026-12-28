@@ -60,6 +60,8 @@ type ApiErrorCode =
   | "face_box_required"
   | "face_person_required"
   | "face_person_unknown"
+  | "face_match_not_ready"
+  | "face_match_not_found"
   | "person_linked_to_user"
   | "person_directory_invalid_email"
   | "person_directory_email_in_use"

@@ -3,6 +3,7 @@ import { sendApiError } from "../lib/api-error.js";
 import { asyncHandler } from "../middleware/async-handler.js";
 import {
   createPersonBodySchema,
+  faceMatchJobIdParamsSchema,
   mergePersonBodySchema,
   personIdParamsSchema,
   personMediaQuerySchema,
@@ -16,16 +17,57 @@ import {
   mergePeople,
   renamePerson,
 } from "../services/people-service.js";
+import {
+  getFaceMatchJobState,
+  getFaceMatchResult,
+} from "../faces/match-job-store.js";
 import { getMergeSuggestionsForPerson } from "../services/person-merge-suggestions.js";
-import { runFaceMatchBatch } from "../services/person-face-match.js";
+import { startFaceMatchBatchJob } from "../services/person-face-match-job-service.js";
 
 export const peopleRouter = Router();
 
 peopleRouter.post(
   "/match-faces",
   asyncHandler(async (_req, res) => {
-    const result = await runFaceMatchBatch();
-    res.json(result);
+    const result = startFaceMatchBatchJob();
+    if (!result.ok) {
+      sendApiError(res, 500, "Could not start face match", "internal_error");
+      return;
+    }
+    res.status(202).json({
+      jobId: result.jobId,
+      started: result.started,
+      joined: result.joined,
+    });
+  }),
+);
+
+peopleRouter.get(
+  "/match-faces/result/:jobId",
+  asyncHandler(async (req, res) => {
+    const { jobId } = faceMatchJobIdParamsSchema.parse(req.params);
+    const stored = getFaceMatchResult(jobId);
+    if (stored != null) {
+      res.json(stored);
+      return;
+    }
+    const state = getFaceMatchJobState();
+    if (state.inProgress && state.jobId === jobId) {
+      sendApiError(
+        res,
+        425,
+        "Face match still running",
+        "face_match_not_ready",
+        { jobId },
+      );
+      return;
+    }
+    sendApiError(
+      res,
+      404,
+      "Face match result not found",
+      "face_match_not_found",
+    );
   }),
 );
 

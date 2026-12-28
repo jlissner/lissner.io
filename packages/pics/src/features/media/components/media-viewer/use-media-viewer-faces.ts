@@ -7,6 +7,7 @@ import {
   listPeopleForTagging,
   reassignPersonInMedia,
   reassignPersonToNewInMedia,
+  confirmFaceTag,
   removePersonFromMedia,
 } from "../../api";
 import type { FaceBox, TaggedFace } from "./media-viewer-types";
@@ -66,7 +67,7 @@ export function useMediaViewerFaces({
     if (!mediaId) return;
     setFacesLoading(true);
     try {
-      const facesData = await listMediaFaces(mediaId);
+      const facesData = await listMediaFaces(mediaId, { redetect: true });
       setFaces({
         detected: facesData.detected ?? [],
         tagged: facesData.tagged ?? [],
@@ -163,6 +164,21 @@ export function useMediaViewerFaces({
     [mediaId, loadFaces, onUpdate, onTagChange, showToast],
   );
 
+  const handleConfirmAutoTagged = useCallback(
+    async (personId: number) => {
+      if (!mediaId) return;
+      try {
+        await confirmFaceTag(mediaId, personId);
+        loadFaces();
+        onUpdate?.();
+        onTagChange?.();
+      } catch (err) {
+        showToast(errorMessage(err, "Failed to confirm tag"));
+      }
+    },
+    [mediaId, loadFaces, onUpdate, onTagChange, showToast],
+  );
+
   return {
     faces,
     facesLoading,
@@ -176,5 +192,6 @@ export function useMediaViewerFaces({
     handleAssignFace,
     handleReassignFace,
     handleDismissAutoTagged,
+    handleConfirmAutoTagged,
   };
 }

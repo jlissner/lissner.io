@@ -2,12 +2,15 @@ import { prependApiUrl } from "@/api";
 import { useEffect, useMemo, useState, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { isPlaceholderPersonName } from "@lissner/shared";
 import type { Person } from "./people-types";
 
 const PAGE_SIZE = 20;
 
 interface PeopleSidebarProps {
   people: Person[];
+  search: string;
+  onSearchChange: (value: string) => void;
   selectedId: number | null;
   menuOpen: number | null;
   onSelect: (id: number | null) => void;
@@ -18,6 +21,7 @@ interface PeopleSidebarProps {
   onAddPerson: () => void;
   onMatchFaces?: () => void;
   matchFacesBusy?: boolean;
+  matchFacesProgressLabel?: string | null;
   menuRef: React.RefObject<HTMLDivElement | null>;
 }
 
@@ -72,6 +76,8 @@ function PersonAvatar({ person }: { person: Person }) {
 
 export function PeopleSidebar({
   people,
+  search,
+  onSearchChange,
   selectedId,
   menuOpen,
   onSelect,
@@ -82,9 +88,9 @@ export function PeopleSidebar({
   onAddPerson,
   onMatchFaces,
   matchFacesBusy = false,
+  matchFacesProgressLabel = null,
   menuRef,
 }: PeopleSidebarProps) {
-  const [search, setSearch] = useState("");
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
   useEffect(() => {
@@ -120,7 +126,7 @@ export function PeopleSidebar({
   }, [search]);
 
   const placeholderCount = people.filter((p) =>
-    p.name.startsWith("Person "),
+    isPlaceholderPersonName(p.name),
   ).length;
 
   return (
@@ -150,18 +156,19 @@ export function PeopleSidebar({
                 disabled={matchFacesBusy}
                 onClick={onMatchFaces}
               >
-                {matchFacesBusy ? "Matching…" : "Match"}
+                {matchFacesProgressLabel ??
+                  (matchFacesBusy ? "Matching…" : "Match")}
               </Button>
             )}
           </div>
         </div>
-        {people.length > PAGE_SIZE && (
+        {(people.length > PAGE_SIZE || search.trim() !== "") && (
           <input
             type="text"
             className="sidebar__search"
             placeholder="Search people…"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => onSearchChange(e.target.value)}
           />
         )}
       </div>

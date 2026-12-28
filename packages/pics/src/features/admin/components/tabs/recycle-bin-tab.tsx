@@ -4,6 +4,7 @@ import type { AdminRecycleBinItem } from "@lissner/shared";
 import { errorMessage, prependApiUrl } from "@/api";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
 import {
   bulkPermanentlyDeleteMedia,
@@ -25,6 +26,7 @@ const summarizeBulkResults = (
 });
 
 export function RecycleBinTab() {
+  const { confirm } = useConfirm();
   const { showToast } = useToast();
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -87,13 +89,13 @@ export function RecycleBinTab() {
   };
 
   const handlePermanentDelete = async (row: AdminRecycleBinItem) => {
-    if (
-      !confirm(
-        `Permanently delete “${row.originalName}”? This cannot be undone.`,
-      )
-    ) {
-      return;
-    }
+    const accepted = await confirm({
+      message: `Permanently delete “${row.originalName}”? This cannot be undone.`,
+      title: "Delete permanently",
+      confirmLabel: "Delete",
+      variant: "danger",
+    });
+    if (!accepted) return;
     try {
       await permanentlyDeleteMedia(row.id);
       showToast(`Permanently deleted “${row.originalName}”`, "success");
@@ -112,13 +114,13 @@ export function RecycleBinTab() {
   const handleDeleteSelected = async () => {
     const ids = [...selected];
     if (ids.length === 0) return;
-    if (
-      !confirm(
-        `Permanently delete ${ids.length} selected item(s)? This cannot be undone.`,
-      )
-    ) {
-      return;
-    }
+    const accepted = await confirm({
+      message: `Permanently delete ${ids.length} selected item(s)? This cannot be undone.`,
+      title: "Delete permanently",
+      confirmLabel: "Delete",
+      variant: "danger",
+    });
+    if (!accepted) return;
     setBusy(true);
     try {
       const { results } = await bulkPermanentlyDeleteMedia(ids);
@@ -143,13 +145,13 @@ export function RecycleBinTab() {
 
   const handleEmptyBin = async () => {
     if (total === 0) return;
-    if (
-      !confirm(
-        `Empty the recycle bin? Permanently delete all ${total} item(s)? This cannot be undone.`,
-      )
-    ) {
-      return;
-    }
+    const accepted = await confirm({
+      message: `Empty the recycle bin? Permanently delete all ${total} item(s)? This cannot be undone.`,
+      title: "Empty recycle bin",
+      confirmLabel: "Empty bin",
+      variant: "danger",
+    });
+    if (!accepted) return;
     setBusy(true);
     try {
       const { results } = await emptyRecycleBin();

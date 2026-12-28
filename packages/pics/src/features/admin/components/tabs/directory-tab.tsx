@@ -3,6 +3,7 @@ import { useCallback, useState } from "react";
 import { ApiError, errorMessage } from "@/api";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import {
   createDirectoryPerson,
   deleteDirectoryPerson,
@@ -32,6 +33,7 @@ function friendlyDirectoryError(err: unknown): string {
 }
 
 export function DirectoryTab() {
+  const { confirm } = useConfirm();
   const queryClient = useQueryClient();
   const directoryQuery = useQuery({
     queryKey: DIRECTORY_KEY,
@@ -142,13 +144,13 @@ export function DirectoryTab() {
   const handleDeleteDirectoryPerson = useCallback(
     async (row: PeopleDirectoryEntry) => {
       if (!canDeleteDirectoryPerson(row)) return;
-      if (
-        !confirm(
-          `Delete "${row.name}" from the directory? This will remove their tags from media and revoke login eligibility if present.`,
-        )
-      ) {
-        return;
-      }
+      const accepted = await confirm({
+        message: `Delete "${row.name}" from the directory? This will remove their tags from media and revoke login eligibility if present.`,
+        title: "Delete from directory",
+        confirmLabel: "Delete",
+        variant: "danger",
+      });
+      if (!accepted) return;
       setDirectorySaving(true);
       setDirectoryError(null);
       try {
@@ -163,7 +165,12 @@ export function DirectoryTab() {
         setDirectorySaving(false);
       }
     },
-    [cancelEditDirectoryPerson, directoryEditingPersonId, refreshDirectory],
+    [
+      cancelEditDirectoryPerson,
+      confirm,
+      directoryEditingPersonId,
+      refreshDirectory,
+    ],
   );
 
   return (

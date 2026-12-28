@@ -7,6 +7,7 @@ import {
   type MediaItem,
 } from "@/features/media/components/media-viewer/media-utils";
 import { PixelMpOrImageVideoPreview } from "@/features/media/components/media-viewer/pixel-mp-preview";
+import { isPlaceholderPersonName } from "@lissner/shared";
 import type { MergeSuggestion } from "./people-types";
 import type { PersonMediaItem } from "./use-people-preview";
 import {
@@ -52,9 +53,11 @@ export function PeopleDetail({
 }: PeopleDetailProps) {
   const [visibleCount, setVisibleCount] = useState(PERSON_PREVIEW_PAGE_SIZE);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [selectingActive, setSelectingActive] = useState(false);
 
   useEffect(() => {
     setSelected(new Set());
+    setSelectingActive(false);
     setVisibleCount(PERSON_PREVIEW_PAGE_SIZE);
   }, [selectedId]);
 
@@ -70,7 +73,7 @@ export function PeopleDetail({
   const totalForPaging = previewExhausted ? images.length : photoCount;
   const hasMore = hasMorePersonPhotos(totalForPaging, visibleCount);
   const remaining = remainingPersonPhotos(totalForPaging, visibleCount);
-  const selectionMode = selected.size > 0;
+  const selectionMode = selectingActive || selected.size > 0;
 
   useEffect(() => {
     if (
@@ -104,9 +107,12 @@ export function PeopleDetail({
     });
   }, []);
 
-  const clearSelection = useCallback(() => {
+  const exitSelection = useCallback(() => {
+    setSelectingActive(false);
     setSelected(new Set());
   }, []);
+
+  const clearSelection = exitSelection;
 
   const visibleIds = useMemo(
     () => visibleImages.map((m) => m.id),
@@ -126,10 +132,11 @@ export function PeopleDetail({
 
   const handleRemoveTags = useCallback(() => {
     const ids = [...selected];
+    if (ids.length === 0) return;
     void Promise.resolve(onBulkRemoveTags(ids)).then((removed) => {
-      if (removed) clearSelection();
+      if (removed) exitSelection();
     });
-  }, [selected, onBulkRemoveTags, clearSelection]);
+  }, [selected, onBulkRemoveTags, exitSelection]);
 
   const handleThumbClick = useCallback(
     (m: PersonMediaItem) => {
@@ -153,7 +160,7 @@ export function PeopleDetail({
   }
 
   const showMergeHints =
-    selectedName.trim().startsWith("Person") &&
+    isPlaceholderPersonName(selectedName) &&
     (mergeSuggestionsLoading || mergeSuggestions.length > 0);
 
   return (
@@ -193,7 +200,7 @@ export function PeopleDetail({
             <Button
               size="sm"
               variant="secondary"
-              onClick={toggleSelectAllVisible}
+              onClick={() => setSelectingActive(true)}
             >
               Select
             </Button>
@@ -216,7 +223,12 @@ export function PeopleDetail({
             >
               {allVisibleSelected ? "Select none" : "Select all visible"}
             </Button>
-            <Button variant="danger" size="sm" onClick={handleRemoveTags}>
+            <Button
+              variant="danger"
+              size="sm"
+              disabled={selected.size === 0}
+              onClick={handleRemoveTags}
+            >
               Remove tags
             </Button>
             <Button variant="ghost" size="sm" onClick={clearSelection}>

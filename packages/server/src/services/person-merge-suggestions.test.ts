@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  conservativePersonSimilarity,
   isPlaceholderPersonName,
   maxPairwiseSimilarity,
   mergeSuggestionsFromDescriptors,
+  personCentroidSimilarity,
   type MergeSuggestion,
 } from "./person-merge-suggestions.js";
 
@@ -38,6 +40,37 @@ describe("maxPairwiseSimilarity", () => {
   });
 });
 
+describe("conservativePersonSimilarity", () => {
+  it("uses median cross-pair score when below centroid", () => {
+    const fixed = (v: number) => (_x: number[], _y: number[]) => v;
+    const mixed = (a: number[][], b: number[][]) =>
+      conservativePersonSimilarity(a, b, (x, y) => {
+        if (x === a[0] && y === b[0]) return 0.4;
+        return 0.95;
+      });
+    expect(mixed([[1]], [[2]])).toBe(0.4);
+    expect(
+      conservativePersonSimilarity([[1]], [[2]], (x, y) => fixed(0.95)(x, y)),
+    ).toBe(0.95);
+  });
+});
+
+describe("personCentroidSimilarity", () => {
+  it("returns cosine-style similarity on centroid means", () => {
+    const sim = (a: number[], b: number[]) => a[0]! * b[0]!;
+    expect(
+      personCentroidSimilarity(
+        [
+          [1, 0],
+          [1, 0],
+        ],
+        [[1, 0]],
+        sim,
+      ),
+    ).toBe(1);
+  });
+});
+
 describe("mergeSuggestionsFromDescriptors", () => {
   it("sorts by score desc and caps suggestions", () => {
     const names = new Map<number, string>([
@@ -62,11 +95,11 @@ describe("mergeSuggestionsFromDescriptors", () => {
 
   it("drops candidates below similarity threshold", () => {
     const names = new Map<number, string>([[20, "Zed"]]);
-    const namedDescriptors = new Map<number, number[][]>([[20, [[0.01, 0]]]]);
-    const sim = (a: number[], b: number[]) => a[0]! + b[0]!;
+    const namedDescriptors = new Map<number, number[][]>([[20, [[1, 0]]]]);
+    const sim = (a: number[], b: number[]) => a[0]! * b[0]!;
     expect(
       mergeSuggestionsFromDescriptors(
-        [[0.01]],
+        [[0, 1]],
         [20],
         names,
         namedDescriptors,

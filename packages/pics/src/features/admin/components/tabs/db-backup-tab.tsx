@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { errorMessage } from "@/api";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
 import { listDbBackups, restoreDbFromBackup } from "../../api";
 import {
@@ -15,6 +16,7 @@ const BACKUP_PAGE_SIZE = 5;
 const DB_BACKUPS_KEY = ["admin", "dbBackups"];
 
 export function DbBackupTab() {
+  const { confirm } = useConfirm();
   const { showToast } = useToast();
   const queryClient = useQueryClient();
   const dbBackupsQuery = useQuery({
@@ -42,13 +44,14 @@ export function DbBackupTab() {
   const hasMoreBackups = sortedDbBackups.length > BACKUP_PAGE_SIZE;
 
   const handleRestoreDbBackup = async (key: string) => {
-    if (
-      !confirm(
+    const accepted = await confirm({
+      message:
         "Replace the local database with this backup? The app will reload. This cannot be undone.",
-      )
-    ) {
-      return;
-    }
+      title: "Restore database",
+      confirmLabel: "Restore",
+      variant: "danger",
+    });
+    if (!accepted) return;
     setRestoringBackupKey(key);
     try {
       await restoreDbFromBackup(key);

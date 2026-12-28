@@ -52,4 +52,16 @@ describe("Gherkin: People and face assignment (features/people/people-and-faces.
   it.todo(
     "Scenario: Cancel mass remove face tags — see packages/pics/src/features/people/components/use-people-mutations.ts",
   );
+
+  it.todo(
+    "Scenario: Bulk remove selected face tags during match review — see packages/pics/src/features/people/components/people-match-faces-wizard.tsx",
+  );
+
+  it.todo(
+    "Scenario: Cancel bulk remove of face tags during match review — see packages/pics/src/features/people/components/people-match-faces-wizard.tsx",
+  );
+
+  it.todo(
+    "Scenario: Assign selected face tags to an existing person during match review — see packages/pics/src/features/people/components/people-match-faces-wizard.tsx",
+  );
 });
