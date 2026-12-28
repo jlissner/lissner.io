@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { FaceBox } from "./media-viewer-types";
+import type { FaceBox } from "../../lib/media-viewer-types";
+import { resizeFaceBox, type FaceBoxHandle } from "./face-box-resize";
 
-type Handle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w" | "move";
+type Handle = FaceBoxHandle;
 
 interface ResizableFaceBoxProps {
   box: FaceBox;
   imgRef: React.RefObject<HTMLImageElement | null>;
+  naturalWidth: number;
+  naturalHeight: number;
   onBoxChange: (box: FaceBox) => void;
   children?: React.ReactNode;
 }
 
 const HANDLE_SIZE = 12;
-const MIN_NAT = 20;
 
 const HANDLE_STYLES: Array<{
   handle: Handle;
@@ -38,6 +40,8 @@ function pct(value: number, total: number): string {
 export function ResizableFaceBox({
   box,
   imgRef,
+  naturalWidth,
+  naturalHeight,
   onBoxChange,
   children,
 }: ResizableFaceBoxProps) {
@@ -57,36 +61,16 @@ export function ResizableFaceBox({
       const toNatY = img.naturalHeight / rect.height;
       const dx = (e.clientX - startRef.current.mx) * toNatX;
       const dy = (e.clientY - startRef.current.my) * toNatY;
-      const s = startRef.current.box;
-
-      let x = s.x;
-      let y = s.y;
-      let w = s.width;
-      let h = s.height;
-
-      if (dragging === "move") {
-        x = Math.max(0, Math.min(img.naturalWidth - w, x + dx));
-        y = Math.max(0, Math.min(img.naturalHeight - h, y + dy));
-      } else {
-        if (dragging.includes("e")) w = Math.max(MIN_NAT, w + dx);
-        if (dragging.includes("w")) {
-          const nx = x + dx;
-          if (nx >= 0) {
-            x = nx;
-            w = Math.max(MIN_NAT, w - dx);
-          }
-        }
-        if (dragging.includes("s")) h = Math.max(MIN_NAT, h + dy);
-        if (dragging.includes("n")) {
-          const ny = y + dy;
-          if (ny >= 0) {
-            y = ny;
-            h = Math.max(MIN_NAT, h - dy);
-          }
-        }
-      }
-
-      onBoxChange({ x, y, width: w, height: h });
+      onBoxChange(
+        resizeFaceBox(
+          dragging,
+          startRef.current.box,
+          dx,
+          dy,
+          img.naturalWidth,
+          img.naturalHeight,
+        ),
+      );
     },
     [dragging, imgRef, onBoxChange],
   );
@@ -117,8 +101,8 @@ export function ResizableFaceBox({
     [box],
   );
 
-  const nw = imgRef.current?.naturalWidth || 1;
-  const nh = imgRef.current?.naturalHeight || 1;
+  const nw = naturalWidth || 1;
+  const nh = naturalHeight || 1;
 
   return (
     <>

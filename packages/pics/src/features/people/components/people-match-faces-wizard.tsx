@@ -5,7 +5,7 @@ import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
 import { FullscreenImage } from "@/features/media/components/media-viewer/fullscreen-image";
 import { PixelMpOrImageVideoPreview } from "@/features/media/components/media-viewer/pixel-mp-preview";
-import type { FaceBox } from "@/features/media/components/media-viewer/media-viewer-types";
+import type { FaceBox } from "@/features/media/lib/media-viewer-types";
 import {
   ModalBody,
   ModalPanel,
@@ -778,6 +778,15 @@ export function PeopleMatchFacesWizard({
       setBusy(false);
     }
   }, [confirm, current, faces.length, namedPeople, popQueue, showToast]);
+
+  useEffect(() => {
+    if (!fullPreviewOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setFullPreviewOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [fullPreviewOpen]);
 
   const previewMediaId = selectedFace?.id ?? current?.previewMediaId ?? null;
   const fullPreviewUrl =

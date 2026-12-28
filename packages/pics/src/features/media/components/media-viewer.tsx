@@ -1,9 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
-import { isText } from "./media-viewer/media-utils";
+import { useCallback, useState } from "react";
 import { MediaViewerContent } from "./media-viewer/media-viewer-content";
 import type { MediaItem } from "./media-viewer/media-utils";
-import { apiFetch } from "@/api";
-import { ModalPanel, ModalRoot } from "@/components/ui/modal";
+import { ModalRoot } from "@/components/ui/modal";
 
 interface MediaViewerProps {
   item: MediaItem | null;
@@ -30,8 +28,6 @@ export function MediaViewer({
   onUpdate,
   onDelete,
 }: MediaViewerProps) {
-  const [textContent, setTextContent] = useState<string | null>(null);
-  const [textError, setTextError] = useState<string | null>(null);
   const [taggingMode, setTaggingMode] = useState(false);
 
   const hasPrev = index != null && index > 0;
@@ -45,51 +41,31 @@ export function MediaViewer({
     if (index != null && index < totalCount - 1) onSelectIndex(index + 1);
   }, [index, totalCount, onSelectIndex]);
 
-  useEffect(() => {
-    if (!item) return;
-    if (isText(item.mimeType, item.originalName)) {
-      apiFetch(`/media/${item.id}/content`)
-        .then((res) =>
-          res.ok ? res.text() : Promise.reject(new Error("Failed to load")),
-        )
-        .then(setTextContent)
-        .catch((err) => {
-          console.error(
-            { err, mediaId: item.id },
-            "Media viewer text content load failed",
-          );
-          setTextError("Could not load content");
-        });
-    } else {
-      setTextContent(null);
-      setTextError(null);
-    }
-  }, [item]);
+  const handleClose = useCallback(() => {
+    setTaggingMode(false);
+    onClose();
+  }, [onClose]);
 
-  if (!item) return null;
+  if (!item) {
+    if (taggingMode) setTaggingMode(false);
+    return null;
+  }
 
   return (
-    <ModalRoot onBackdropClick={onClose} className="viewer-overlay">
-      <ModalPanel
-        onEscape={onClose}
-        aria-label={`Media viewer: ${item.originalName}`}
-        className="viewer-overlay__panel"
-      >
-        <MediaViewerContent
-          item={item}
-          hasPrev={hasPrev}
-          hasNext={hasNext}
-          goPrev={goPrev}
-          goNext={goNext}
-          textContent={textContent}
-          textError={textError}
-          taggingMode={taggingMode}
-          setTaggingMode={setTaggingMode}
-          onClose={onClose}
-          onUpdate={onUpdate}
-          onDelete={onDelete}
-        />
-      </ModalPanel>
+    <ModalRoot onBackdropClick={handleClose} className="viewer-overlay">
+      <MediaViewerContent
+        key={item.id}
+        item={item}
+        hasPrev={hasPrev}
+        hasNext={hasNext}
+        goPrev={goPrev}
+        goNext={goNext}
+        taggingMode={taggingMode}
+        setTaggingMode={setTaggingMode}
+        onClose={handleClose}
+        onUpdate={onUpdate}
+        onDelete={onDelete}
+      />
     </ModalRoot>
   );
 }

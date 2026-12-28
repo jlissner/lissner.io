@@ -4,14 +4,12 @@ interface UseMediaViewerKeyboardOptions {
   fullscreen: boolean;
   assigningFace: unknown;
   reassigningFace: unknown;
+  videoTaggingOpen: boolean;
+  confirmOpen: boolean;
   hasPrev: boolean;
   hasNext: boolean;
   goPrev: () => void;
   goNext: () => void;
-  onClose: () => void;
-  onClearFullscreen: () => void;
-  onClearAssigning: () => void;
-  onClearReassigning: () => void;
 }
 
 function isTypingTarget(target: HTMLElement | null): boolean {
@@ -27,25 +25,22 @@ export function useMediaViewerKeyboard({
   fullscreen,
   assigningFace,
   reassigningFace,
+  videoTaggingOpen,
+  confirmOpen,
   hasPrev,
   hasNext,
   goPrev,
   goNext,
-  onClose,
-  onClearFullscreen,
-  onClearAssigning,
-  onClearReassigning,
 }: UseMediaViewerKeyboardOptions) {
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        if (fullscreen) onClearFullscreen();
-        else if (assigningFace) onClearAssigning();
-        else if (reassigningFace) onClearReassigning();
-        else onClose();
-      }
       if (isTypingTarget(document.activeElement as HTMLElement | null)) return;
-      const navBlocked = assigningFace || reassigningFace || fullscreen;
+      const navBlocked =
+        assigningFace ||
+        reassigningFace ||
+        fullscreen ||
+        videoTaggingOpen ||
+        confirmOpen;
       if (navBlocked) return;
       if (e.key === "ArrowLeft" && hasPrev) goPrev();
       if (e.key === "ArrowRight" && hasNext) goNext();
@@ -56,13 +51,11 @@ export function useMediaViewerKeyboard({
     fullscreen,
     assigningFace,
     reassigningFace,
+    videoTaggingOpen,
+    confirmOpen,
     hasPrev,
     hasNext,
     goPrev,
     goNext,
-    onClose,
-    onClearFullscreen,
-    onClearAssigning,
-    onClearReassigning,
   ]);
 }

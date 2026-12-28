@@ -1,10 +1,11 @@
-import type { TaggedFace } from "./media-viewer-types";
+import type { TaggedFace } from "../../lib/media-viewer-types";
 import { useState } from "react";
+import { ModalPanel } from "@/components/ui/modal";
 import {
   PersonSelect,
   type PersonSelectValue,
 } from "@/features/people/components/PersonSelect";
-import { createPerson } from "@/features/people/api";
+import { useCreatePerson } from "@/features/people/hooks/use-create-person";
 
 interface MediaViewerReassignModalProps {
   reassigningFace: TaggedFace;
@@ -19,6 +20,7 @@ export function MediaViewerReassignModal({
   onReassign,
   onCancel,
 }: MediaViewerReassignModalProps) {
+  const createPerson = useCreatePerson();
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -54,13 +56,16 @@ export function MediaViewerReassignModal({
         justifyContent: "center",
       }}
     >
-      <div
+      <ModalPanel
+        onEscape={onCancel}
+        aria-label="Change tag"
         style={{
           background: "var(--color-bg-elevated)",
           border: "1px solid var(--color-border)",
           padding: 24,
           borderRadius: 12,
           minWidth: 280,
+          width: "auto",
         }}
       >
         <p
@@ -145,7 +150,7 @@ export function MediaViewerReassignModal({
             {error}
           </p>
         )}
-      </div>
+      </ModalPanel>
     </div>
   );
 }

@@ -1,10 +1,12 @@
 import { Button } from "@/components/ui/button";
-import type { FaceBox, TaggedFace } from "./media-viewer-types";
+import type { FaceBox, TaggedFace } from "../../lib/media-viewer-types";
 import { isLowConfidenceAutoTag } from "./face-confidence";
 import { ResizableFaceBox } from "./resizable-face-box";
 
 interface MediaViewerFaceOverlayProps {
   imgRef: React.RefObject<HTMLImageElement | null>;
+  naturalWidth: number;
+  naturalHeight: number;
   faces: { detected: FaceBox[]; tagged: TaggedFace[] } | null;
   assigningFace?: FaceBox | null;
   onAssigningFaceChange?: (box: FaceBox) => void;
@@ -20,6 +22,8 @@ function pct(value: number, total: number): string {
 
 export function MediaViewerFaceOverlay({
   imgRef,
+  naturalWidth,
+  naturalHeight,
   faces,
   assigningFace,
   onAssigningFaceChange,
@@ -27,11 +31,8 @@ export function MediaViewerFaceOverlay({
   onDismissAutoTagged,
   onConfirmAutoTagged,
 }: MediaViewerFaceOverlayProps) {
-  const img = imgRef.current;
-  if (!img) return null;
-
-  const nw = img.naturalWidth || 1;
-  const nh = img.naturalHeight || 1;
+  const nw = naturalWidth || 1;
+  const nh = naturalHeight || 1;
 
   return (
     <>
@@ -39,6 +40,8 @@ export function MediaViewerFaceOverlay({
         <ResizableFaceBox
           box={assigningFace}
           imgRef={imgRef}
+          naturalWidth={nw}
+          naturalHeight={nh}
           onBoxChange={onAssigningFaceChange}
         >
           <div

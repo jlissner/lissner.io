@@ -31,6 +31,7 @@ type ConfirmRequest = ConfirmOptions & {
 
 type ConfirmContextValue = {
   confirm: (options: ConfirmOptions | string) => Promise<boolean>;
+  confirmOpen: boolean;
 };
 
 const ConfirmContext = createContext<ConfirmContextValue | null>(null);
@@ -66,7 +67,10 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     if (active == null && queueRef.current.length > 0) pump();
   }, [active, pump]);
 
-  const value = useMemo(() => ({ confirm }), [confirm]);
+  const value = useMemo(
+    () => ({ confirm, confirmOpen: active != null }),
+    [confirm, active],
+  );
 
   const title = active?.title ?? "Confirm";
   const confirmLabel = active?.confirmLabel ?? "OK";

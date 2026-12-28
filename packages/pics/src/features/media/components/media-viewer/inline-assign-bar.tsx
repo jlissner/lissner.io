@@ -1,14 +1,18 @@
-import type { FaceBox } from "./media-viewer-types";
+import type { FaceBox } from "../../lib/media-viewer-types";
 import { useState } from "react";
+import {
+  assignBarPosition,
+  type ViewerImageLayout,
+} from "./viewer-image-layout";
 import {
   PersonSelect,
   type PersonSelectValue,
 } from "@/features/people/components/PersonSelect";
-import { createPerson } from "@/features/people/api";
+import { useCreatePerson } from "@/features/people/hooks/use-create-person";
 
 interface InlineAssignBarProps {
   box: FaceBox;
-  imgRef: React.RefObject<HTMLImageElement | null>;
+  layout: ViewerImageLayout;
   people: Array<{ id: number; name: string }>;
   onAssign: (personId: number | "new") => void;
   onCancel: () => void;
@@ -16,46 +20,18 @@ interface InlineAssignBarProps {
 
 export function InlineAssignBar({
   box,
-  imgRef,
+  layout,
   people,
   onAssign,
   onCancel,
 }: InlineAssignBarProps) {
+  const createPerson = useCreatePerson();
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const img = imgRef.current;
-  if (!img) return null;
-
-  const imgRect = img.getBoundingClientRect();
-  const naturalHeight = img.naturalHeight || 1;
-  const scaleY = imgRect.height / naturalHeight;
-
-  const screenX = box.x * (imgRect.width / (img.naturalWidth || 1));
-  const screenY = box.y * scaleY;
-  const screenHeight = box.height * scaleY;
-
-  const barWidth = 340;
-  const barHeightEstimate = 56;
-  const dropdownReserve = 200;
-  const gap = 12;
-  const barLeft = Math.max(
-    8,
-    Math.min(imgRect.left + screenX, window.innerWidth - barWidth - 8),
-  );
-  const faceTop = imgRect.top + screenY;
-  const faceBottom = faceTop + screenHeight;
-  const spaceBelow = window.innerHeight - faceBottom - gap;
-  const placeAbove =
-    spaceBelow < barHeightEstimate + dropdownReserve &&
-    faceTop > barHeightEstimate + dropdownReserve + gap;
-  const barTopRaw = placeAbove
-    ? faceTop - barHeightEstimate - gap
-    : faceBottom + gap;
-  const barTop = Math.max(
-    8,
-    Math.min(barTopRaw, window.innerHeight - barHeightEstimate - 8),
-  );
+  const { left: barLeft, top: barTop } = assignBarPosition(box, layout, {
+    width: window.innerWidth,
+    height: window.innerHeight,
+  });
 
   const handleChange = async (value: PersonSelectValue) => {
     if (typeof value === "number") {

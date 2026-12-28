@@ -1,16 +1,11 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import {
   clampScrollOffset,
   normalizedClickAnchor,
   type NormalizedAnchor,
 } from "./fullscreen-scroll";
-import type { FaceBox } from "./media-viewer-types";
+import type { FaceBox } from "../../lib/media-viewer-types";
+import { useViewerImageLayout } from "./use-viewer-image-layout";
 
 function pct(value: number, total: number): string {
   return `${(value / total) * 100}%`;
@@ -64,14 +59,7 @@ export function FullscreenImage({
   const containerRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
   const pendingAnchorRef = useRef<NormalizedAnchor | null>(null);
-
-  useEffect(() => {
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handleKey);
-    return () => window.removeEventListener("keydown", handleKey);
-  }, [onClose]);
+  const imageLayout = useViewerImageLayout(imgRef, src);
 
   useLayoutEffect(() => {
     if (!nativeSize || pendingAnchorRef.current == null) {
@@ -128,36 +116,34 @@ export function FullscreenImage({
           : "fullscreen-zoom fullscreen-zoom--constrained"
       }
     >
-      {faceBox && showBox && !nativeSize
-        ? (() => {
-            const nw = imgRef.current?.naturalWidth || 1;
-            const nh = imgRef.current?.naturalHeight || 1;
-            return (
-              <div
-                style={{
-                  position: "relative",
-                  maxWidth: "100%",
-                  maxHeight: "100%",
-                  lineHeight: 0,
-                }}
-              >
-                {img}
-                <div
-                  style={{
-                    position: "absolute",
-                    left: pct(faceBox.x, nw),
-                    top: pct(faceBox.y, nh),
-                    width: pct(faceBox.width, nw),
-                    height: pct(faceBox.height, nh),
-                    border: "2px solid #f59e0b",
-                    borderRadius: 4,
-                    pointerEvents: "none",
-                  }}
-                />
-              </div>
-            );
-          })()
-        : img}
+      {faceBox && showBox && !nativeSize ? (
+        <div
+          style={{
+            position: "relative",
+            maxWidth: "100%",
+            maxHeight: "100%",
+            lineHeight: 0,
+          }}
+        >
+          {img}
+          {imageLayout ? (
+            <div
+              style={{
+                position: "absolute",
+                left: pct(faceBox.x, imageLayout.naturalWidth),
+                top: pct(faceBox.y, imageLayout.naturalHeight),
+                width: pct(faceBox.width, imageLayout.naturalWidth),
+                height: pct(faceBox.height, imageLayout.naturalHeight),
+                border: "2px solid #f59e0b",
+                borderRadius: 4,
+                pointerEvents: "none",
+              }}
+            />
+          ) : null}
+        </div>
+      ) : (
+        img
+      )}
       {faceBox && (
         <button
           type="button"

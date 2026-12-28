@@ -1,16 +1,21 @@
-import { useCallback, useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useState } from "react";
 import { errorMessage } from "@/api";
 import { useToast } from "@/components/ui/toast";
+import { peopleQueryKey } from "@/features/people/lib/people-query-key";
 import {
   addPersonToMedia,
-  listMediaFaces,
-  listPeopleForTagging,
+  confirmFaceTag,
   reassignPersonInMedia,
   reassignPersonToNewInMedia,
-  confirmFaceTag,
   removePersonFromMedia,
 } from "../../api";
-import type { FaceBox, TaggedFace } from "./media-viewer-types";
+import {
+  useInvalidateMediaViewerItem,
+  useMediaFacesQuery,
+  useTaggingPeopleQuery,
+} from "../../hooks/use-media-viewer-queries";
+import type { FaceBox, TaggedFace } from "../../lib/media-viewer-types";
 import { isVideo } from "./media-utils";
 
 interface UseMediaViewerFacesOptions {
@@ -18,7 +23,17 @@ interface UseMediaViewerFacesOptions {
   taggingMode: boolean;
   mimeType?: string;
   onUpdate?: () => void;
-  onTagChange?: () => void;
+}
+
+function visibleFaces(
+  enabled: boolean,
+  data: { detected: FaceBox[]; tagged: TaggedFace[] } | undefined,
+  isError: boolean,
+): { detected: FaceBox[]; tagged: TaggedFace[] } | null {
+  if (!enabled) return null;
+  if (data) return data;
+  if (isError) return { detected: [], tagged: [] };
+  return null;
 }
 
 function getAssignFaceBody(
@@ -35,60 +50,57 @@ function getAssignFaceBody(
   return { personId, box: assigningFace };
 }
 
+function reassignFaceRequest(
+  mediaId: string,
+  personId: number,
+  action: number | "new" | "remove",
+): { run: () => Promise<unknown>; error: string } {
+  if (action === "remove") {
+    return {
+      run: () => removePersonFromMedia(mediaId, personId),
+      error: "Failed to remove tag",
+    };
+  }
+  if (action === "new") {
+    return {
+      run: () => reassignPersonToNewInMedia(mediaId, personId),
+      error: "Failed to reassign",
+    };
+  }
+  return {
+    run: () => reassignPersonInMedia(mediaId, personId, action),
+    error: "Failed to reassign",
+  };
+}
+
 export function useMediaViewerFaces({
   mediaId,
   taggingMode,
   mimeType,
   onUpdate,
-  onTagChange,
 }: UseMediaViewerFacesOptions) {
   const { showToast } = useToast();
-  const [faces, setFaces] = useState<{
-    detected: FaceBox[];
-    tagged: TaggedFace[];
-  } | null>(null);
-  const [facesLoading, setFacesLoading] = useState(false);
+  const queryClient = useQueryClient();
+  const invalidateItem = useInvalidateMediaViewerItem();
   const [assigningFace, setAssigningFace] = useState<FaceBox | null>(null);
   const [reassigningFace, setReassigningFace] = useState<TaggedFace | null>(
     null,
   );
-  const [people, setPeople] = useState<Array<{ id: number; name: string }>>([]);
 
-  const loadPeople = useCallback(async () => {
-    try {
-      const peopleData = await listPeopleForTagging();
-      setPeople(peopleData);
-    } catch {
-      setPeople([]);
-    }
-  }, []);
+  const facesEnabled =
+    mediaId != null && taggingMode && !isVideo(mimeType ?? "");
+  const facesQuery = useMediaFacesQuery(mediaId ?? "", facesEnabled);
+  const peopleQuery = useTaggingPeopleQuery(mediaId != null);
 
-  const loadFaces = useCallback(async () => {
+  const faces = visibleFaces(facesEnabled, facesQuery.data, facesQuery.isError);
+  const facesLoading = facesEnabled && facesQuery.isFetching;
+  const people = peopleQuery.data ?? [];
+
+  const refreshAfterTagChange = useCallback(async () => {
     if (!mediaId) return;
-    setFacesLoading(true);
-    try {
-      const facesData = await listMediaFaces(mediaId, { redetect: true });
-      setFaces({
-        detected: facesData.detected ?? [],
-        tagged: facesData.tagged ?? [],
-      });
-    } catch {
-      setFaces({ detected: [], tagged: [] });
-    } finally {
-      setFacesLoading(false);
-    }
-  }, [mediaId]);
-
-  useEffect(() => {
-    if (!mediaId) return;
-    void loadPeople();
-  }, [mediaId, loadPeople]);
-
-  useEffect(() => {
-    if (!mediaId) return;
-    if (taggingMode && !isVideo(mimeType ?? "")) void loadFaces();
-    else setFaces(null);
-  }, [taggingMode, mediaId, mimeType, loadFaces]);
+    await invalidateItem(mediaId);
+    onUpdate?.();
+  }, [invalidateItem, mediaId, onUpdate]);
 
   const handleAssignFace = useCallback(
     async (personId: number | "new") => {
@@ -98,55 +110,38 @@ export function useMediaViewerFaces({
           mediaId,
           getAssignFaceBody(personId, assigningFace),
         );
+        if (personId === "new") {
+          await queryClient.invalidateQueries({ queryKey: peopleQueryKey });
+        }
         setAssigningFace(null);
-        loadFaces();
-        onUpdate?.();
-        onTagChange?.();
+        await refreshAfterTagChange();
       } catch (err) {
         showToast(errorMessage(err, "Failed to add tag"));
       }
     },
-    [mediaId, assigningFace, loadFaces, onUpdate, onTagChange, showToast],
+    [mediaId, assigningFace, queryClient, refreshAfterTagChange, showToast],
   );
 
   const handleReassignFace = useCallback(
     async (action: number | "new" | "remove") => {
       if (!mediaId || !reassigningFace) return;
-      if (action === "remove") {
-        try {
-          await removePersonFromMedia(mediaId, reassigningFace.personId);
-          setReassigningFace(null);
-          loadFaces();
-          onUpdate?.();
-          onTagChange?.();
-        } catch (err) {
-          showToast(errorMessage(err, "Failed to remove tag"));
-        }
-        return;
-      }
-      if (action === "new") {
-        try {
-          await reassignPersonToNewInMedia(mediaId, reassigningFace.personId);
-          setReassigningFace(null);
-          loadFaces();
-          onUpdate?.();
-          onTagChange?.();
-        } catch (err) {
-          showToast(errorMessage(err, "Failed to reassign"));
-        }
-        return;
-      }
+      const request = reassignFaceRequest(
+        mediaId,
+        reassigningFace.personId,
+        action,
+      );
       try {
-        await reassignPersonInMedia(mediaId, reassigningFace.personId, action);
+        await request.run();
+        if (action === "new") {
+          await queryClient.invalidateQueries({ queryKey: peopleQueryKey });
+        }
         setReassigningFace(null);
-        loadFaces();
-        onUpdate?.();
-        onTagChange?.();
+        await refreshAfterTagChange();
       } catch (err) {
-        showToast(errorMessage(err, "Failed to reassign"));
+        showToast(errorMessage(err, request.error));
       }
     },
-    [mediaId, reassigningFace, loadFaces, onUpdate, onTagChange, showToast],
+    [mediaId, queryClient, reassigningFace, refreshAfterTagChange, showToast],
   );
 
   const handleDismissAutoTagged = useCallback(
@@ -154,14 +149,12 @@ export function useMediaViewerFaces({
       if (!mediaId) return;
       try {
         await removePersonFromMedia(mediaId, personId);
-        loadFaces();
-        onUpdate?.();
-        onTagChange?.();
+        await refreshAfterTagChange();
       } catch (err) {
         showToast(errorMessage(err, "Failed to dismiss tag"));
       }
     },
-    [mediaId, loadFaces, onUpdate, onTagChange, showToast],
+    [mediaId, refreshAfterTagChange, showToast],
   );
 
   const handleConfirmAutoTagged = useCallback(
@@ -169,14 +162,12 @@ export function useMediaViewerFaces({
       if (!mediaId) return;
       try {
         await confirmFaceTag(mediaId, personId);
-        loadFaces();
-        onUpdate?.();
-        onTagChange?.();
+        await refreshAfterTagChange();
       } catch (err) {
         showToast(errorMessage(err, "Failed to confirm tag"));
       }
     },
-    [mediaId, loadFaces, onUpdate, onTagChange, showToast],
+    [mediaId, refreshAfterTagChange, showToast],
   );
 
   return {
@@ -187,8 +178,6 @@ export function useMediaViewerFaces({
     reassigningFace,
     setReassigningFace,
     people,
-    loadFaces,
-    loadPeople,
     handleAssignFace,
     handleReassignFace,
     handleDismissAutoTagged,
