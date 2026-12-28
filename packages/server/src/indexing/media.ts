@@ -17,6 +17,11 @@ import { describeImage } from "../vision.js";
 import {
   extractFacesFromImage,
   clusterAllFaces,
+  centroidDescriptor,
+  faceDescriptorSimilarity,
+  faceBoxIoU,
+  FACE_SIMILARITY_THRESHOLD,
+  autoTagConfidence,
   type FaceInImage,
   type ImagePersonEntry,
 } from "../faces.js";
@@ -106,7 +111,20 @@ async function extractExifData(filePath: string): Promise<ExifData> {
  * `clusterAllFaces` assigns local cluster ids (1..n). For upload-time indexing we map each
  * cluster to a new `person_id` via `createNewPerson()` so we never collide with existing people.
  */
-async function remapClusterPersonIdsToNewDbPeople(
+async function dropAutoEntriesOverlappingManual(
+  mediaId: string,
+  entries: ImagePersonEntry[],
+): Promise<ImagePersonEntry[]> {
+  const manual = await db.listManualFaceRowsForMedia(mediaId);
+  if (manual.length === 0) return entries;
+  return entries.filter((entry) => {
+    const box = entry.box;
+    if (box == null || box.width <= 0 || box.height <= 0) return true;
+    return !manual.some((m) => faceBoxIoU(box, m) >= 0.12);
+  });
+}
+
+export async function remapClusterPersonIdsToNewDbPeople(
   entriesMap: Map<string, ImagePersonEntry[]>,
 ): Promise<Map<string, ImagePersonEntry[]>> {
   const localIds = new Set<number>();
@@ -129,6 +147,65 @@ async function remapClusterPersonIdsToNewDbPeople(
     );
   }
   return out;
+}
+
+/**
+ * Try to attach detected faces to people that already have stored descriptors; cluster
+ * the remainder into new placeholders (single-image upload).
+ */
+async function assignFacesOnUpload(
+  mediaId: string,
+  faces: FaceInImage[],
+): Promise<ImagePersonEntry[]> {
+  if (faces.length === 0) return [];
+
+  const known = await db.getAllStoredPersonDescriptors();
+  const centroids = [...known.entries()]
+    .map(([personId, descriptors]) => ({
+      personId,
+      centroid: centroidDescriptor(descriptors),
+    }))
+    .filter(
+      (row): row is { personId: number; centroid: number[] } =>
+        row.centroid != null,
+    );
+
+  const assigned: ImagePersonEntry[] = [];
+  const unassigned: FaceInImage[] = [];
+
+  for (const face of faces) {
+    const best = centroids.reduce<{ personId: number; sim: number } | null>(
+      (pick, candidate) => {
+        const sim = faceDescriptorSimilarity(
+          face.descriptor,
+          candidate.centroid,
+        );
+        if (sim <= FACE_SIMILARITY_THRESHOLD) return pick;
+        if (pick == null || sim > pick.sim)
+          return { personId: candidate.personId, sim };
+        return pick;
+      },
+      null,
+    );
+    if (best != null) {
+      assigned.push({
+        personId: best.personId,
+        box: face.box,
+        confidence: autoTagConfidence(face.detectorScore, best.sim),
+        descriptor: [...face.descriptor],
+      });
+    } else {
+      unassigned.push(face);
+    }
+  }
+
+  const clustered =
+    unassigned.length > 0
+      ? await clusterAllFaces(unassigned)
+      : new Map<string, ImagePersonEntry[]>();
+  const remapped = await remapClusterPersonIdsToNewDbPeople(clustered);
+  const clusteredForMedia = remapped.get(mediaId) ?? [];
+  return [...assigned, ...clusteredForMedia];
 }
 
 const FFPROBE_NOT_FOUND =
@@ -341,10 +418,10 @@ export async function indexMediaItem(item: MediaItem): Promise<boolean> {
             await db.setMediaLocation(item.id, exif.latitude, exif.longitude);
           }
           if (faces.length > 0) {
-            const entriesMap = await clusterAllFaces(faces);
-            const remapped =
-              await remapClusterPersonIdsToNewDbPeople(entriesMap);
-            const entriesForItem = remapped.get(item.id) ?? [];
+            const entriesForItem = await dropAutoEntriesOverlappingManual(
+              item.id,
+              await assignFacesOnUpload(item.id, faces),
+            );
             await db.setImagePeople(item.id, entriesForItem);
             imagePersonIds.set(
               item.id,
@@ -454,17 +531,13 @@ export async function indexMediaItems(
     }
     if (allFaces.length > 0) {
       const entriesMap = await clusterAllFaces(allFaces);
-      const personIds = new Set<number>();
-      for (const entries of entriesMap.values()) {
-        for (const e of entries) personIds.add(e.personId);
-      }
-      for (const pid of personIds) {
-        if (!(await db.getPersonName(pid))) {
-          await db.setPersonName(pid, `Person ${pid}`);
-        }
-      }
-      for (const [mediaId, entries] of entriesMap) {
-        await db.setImagePeople(mediaId, entries);
+      const remapped = await remapClusterPersonIdsToNewDbPeople(entriesMap);
+      for (const [mediaId, entries] of remapped) {
+        const filtered = await dropAutoEntriesOverlappingManual(
+          mediaId,
+          entries,
+        );
+        await db.setImagePeople(mediaId, filtered);
         imagePersonEntries.set(mediaId, entries);
         imagePersonIds.set(
           mediaId,

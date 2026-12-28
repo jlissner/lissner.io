@@ -16,6 +16,7 @@ import {
   isPixelMotionPhotoExtension,
   sniffAndPersistMediaMime,
 } from "../lib/effective-image.js";
+import { clampFaceExtractRect } from "../lib/face-crop-rect.js";
 import {
   generateVideoThumbnailWithFfmpeg,
   isUsableVideoThumbnailFile,
@@ -97,11 +98,38 @@ export async function listMediaEnriched(params: {
   return { items: enriched, total };
 }
 
-export async function getFacesPayloadForMedia(mediaId: string) {
+export async function getFacesPayloadForMedia(
+  mediaId: string,
+  options: { redetect?: boolean } = {},
+) {
   const item = await db.getMediaById(mediaId);
   if (!item || !isEffectiveImageItem(item)) {
     return { ok: false as const, reason: "not_found" as const };
   }
+  const tagged = await db.getTaggedFacesInMedia(item.id);
+  const personNames = await db.getPersonNames();
+
+  const shouldRedetect = options.redetect === true;
+
+  if (!shouldRedetect) {
+    return {
+      ok: true as const,
+      body: {
+        detected: [] as Array<{
+          x: number;
+          y: number;
+          width: number;
+          height: number;
+          detectorScore: number | null;
+        }>,
+        tagged: tagged.map((t) => ({
+          ...t,
+          name: personNames.get(t.personId) ?? `Person ${t.personId}`,
+        })),
+      },
+    };
+  }
+
   const ok = await ensureLocalMediaFile(item);
   if (!ok) {
     return { ok: false as const, reason: "file_missing" as const };
@@ -132,8 +160,6 @@ export async function getFacesPayloadForMedia(mediaId: string) {
           detectorScore: number | null;
         } => row != null,
       );
-    const tagged = await db.getTaggedFacesInMedia(item.id);
-    const personNames = await db.getPersonNames();
     return {
       ok: true as const,
       body: {
@@ -171,32 +197,42 @@ export async function getFaceCropOrFullImage(
   }
   const box = await db.getFaceBox(item.id, personId);
   const filePath = path.join(mediaDir, item.filename);
-  try {
-    if (box && box.width > 0 && box.height > 0) {
-      const left = Math.round(Math.max(0, box.x));
-      const top = Math.round(Math.max(0, box.y));
-      const width = Math.round(Math.max(1, box.width));
-      const height = Math.round(Math.max(1, box.height));
-      const buffer = await sharp(filePath)
-        .extract({ left, top, width, height })
-        .rotate()
-        .toBuffer();
-      return {
-        ok: true as const,
-        kind: "buffer" as const,
-        mimeType: effectiveImageResponseMimeType(item),
-        buffer,
-      };
-    }
-    return {
+  const mimeType = effectiveImageResponseMimeType(item);
+  const fullImage = () =>
+    ({
       ok: true as const,
       kind: "file" as const,
       path: filePath,
-      mimeType: effectiveImageResponseMimeType(item),
+      mimeType,
+    }) as const;
+
+  if (!box || box.width <= 0 || box.height <= 0) {
+    return fullImage();
+  }
+
+  try {
+    const meta = await sharp(filePath).metadata();
+    const rect = clampFaceExtractRect(box, meta.width ?? 0, meta.height ?? 0);
+    if (rect == null) {
+      logger.warn(
+        { mediaId, personId, box, width: meta.width, height: meta.height },
+        "Face box outside image; serving full image",
+      );
+      return fullImage();
+    }
+    const buffer = await sharp(filePath).extract(rect).rotate().toBuffer();
+    return {
+      ok: true as const,
+      kind: "buffer" as const,
+      mimeType,
+      buffer,
     };
   } catch (err) {
-    logger.error({ err, mediaId, personId }, "Face crop error");
-    return { ok: false as const, reason: "crop_failed" as const };
+    logger.warn(
+      { err, mediaId, personId, box },
+      "Face crop failed; serving full image",
+    );
+    return fullImage();
   }
 }
 

@@ -42,6 +42,7 @@ export async function listPeopleSummary(): Promise<PersonSummary[]> {
       id,
       name: names.get(id) ?? `Person ${id}`,
       photoCount: await db.getMediaCountForPerson(id),
+      faceTagCount: await db.getFaceTagCountForPerson(id),
       representativeMediaId: await db.getRepresentativeMediaId(id),
     })),
   );
@@ -65,8 +66,10 @@ export async function deletePersonById(
   if (!allIds.includes(personId)) {
     return { ok: false, reason: "not_found" };
   }
-  const deleted = await db.deletePersonSafe(personId);
-  if (!deleted.ok) return deleted;
+  if (await db.isPersonAuthReferenced(personId)) {
+    return { ok: false, reason: "linked_to_user" };
+  }
+  await db.deletePersonSafe(personId);
   return { ok: true as const };
 }
 

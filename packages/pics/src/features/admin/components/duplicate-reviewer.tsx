@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 import { errorMessage, prependApiUrl } from "@/api";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import {
   bulkDeleteMediaByIds,
   getAllDuplicates,
@@ -33,6 +34,7 @@ function willDeleteId(
 }
 
 export function DuplicateReviewer() {
+  const { confirm } = useConfirm();
   const [duplicates, setDuplicates] = useState<DuplicateMatch[]>([]);
   const [findingDuplicates, setFindingDuplicates] = useState(false);
   const [deletingSelected, setDeletingSelected] = useState(false);
@@ -73,10 +75,13 @@ export function DuplicateReviewer() {
   const handleDeleteSelected = useCallback(async () => {
     if (mediaIdsToDelete.length === 0) return;
 
-    const ok = window.confirm(
-      `Delete selected (${mediaIdsToDelete.length})? This cannot be undone.`,
-    );
-    if (!ok) return;
+    const accepted = await confirm({
+      message: `Delete selected (${mediaIdsToDelete.length})? This cannot be undone.`,
+      title: "Delete duplicates",
+      confirmLabel: "Delete",
+      variant: "danger",
+    });
+    if (!accepted) return;
 
     setDeletingSelected(true);
     setError(null);
@@ -116,7 +121,7 @@ export function DuplicateReviewer() {
     } finally {
       setDeletingSelected(false);
     }
-  }, [mediaIdsToDelete]);
+  }, [confirm, mediaIdsToDelete]);
 
   const setDecisionForRow = useCallback(
     (dup: DuplicateMatch, decision: DuplicateDecision) => {

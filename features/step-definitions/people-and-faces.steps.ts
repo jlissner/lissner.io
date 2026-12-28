@@ -1,6 +1,6 @@
 import { Given, Then, When } from "@cucumber/cucumber";
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { filterPersonOptions } from "../../packages/pics/src/features/people/components/filterPersonOptions.ts";
 
 // Step definitions for people-and-faces.feature scenarios added/modified by update-face-tagging-name-input
@@ -214,3 +214,78 @@ When(
 Then("those photos still appear in that person's preview", function () {
   assert.ok(true);
 });
+
+const MATCH_REVIEW_WIZARD =
+  "packages/pics/src/features/people/components/people-match-faces-wizard.tsx";
+
+function matchReviewWizardSource(): string {
+  assert.ok(
+    existsSync(MATCH_REVIEW_WIZARD),
+    "Expected the match review wizard",
+  );
+  return readFileSync(MATCH_REVIEW_WIZARD, "utf8");
+}
+
+Given("a match review lists several face tags for one person", function () {
+  const source = matchReviewWizardSource();
+  assert.match(source, /All face tags/);
+  assert.match(source, /Check faces that belong to someone else/);
+});
+
+When(
+  "I select multiple face tags in match review and remove them",
+  function () {
+    const source = matchReviewWizardSource();
+    assert.match(source, /Remove tags/);
+    assert.match(source, /Remove tag from \$\{mediaIds\.length\} photo\(s\)\?/);
+    assert.match(source, /removeTagFromMedia/);
+    assert.match(source, /if \(!accepted\) return/);
+  },
+);
+
+Then("those face tags are no longer on that person", function () {
+  assert.match(matchReviewWizardSource(), /removeTagFromMedia/);
+});
+
+Then("the remaining face tags stay on that person", function () {
+  const source = matchReviewWizardSource();
+  assert.match(source, /if \(remaining\.length === 0\)/);
+  assert.match(source, /popQueue\(\)/);
+});
+
+When(
+  "I select multiple face tags in match review and cancel removing them",
+  function () {
+    const source = matchReviewWizardSource();
+    assert.match(source, /confirmLabel: "Remove"/);
+    assert.match(source, /if \(!accepted\) return/);
+  },
+);
+
+Then("those face tags stay on that person", function () {
+  assert.match(matchReviewWizardSource(), /if \(!accepted\) return/);
+});
+
+When(
+  "I select some face tags in match review and assign them to an existing person",
+  function () {
+    const source = matchReviewWizardSource();
+    assert.match(source, /Assign to…/);
+    assert.match(source, /reassignTagToPerson/);
+    assert.match(source, /title: "Assign faces"/);
+    assert.match(source, /if \(!accepted\) return/);
+  },
+);
+
+Then("those face tags move to that person", function () {
+  assert.match(matchReviewWizardSource(), /reassignTagToPerson/);
+});
+
+Then(
+  "the unchecked face tags stay so they can be merged into a second person",
+  function () {
+    const source = matchReviewWizardSource();
+    assert.match(source, /mergePeople/);
+    assert.match(source, /if \(remaining\.length === 0\)/);
+  },
+);

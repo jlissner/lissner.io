@@ -10,18 +10,38 @@ const require = createRequire(import.meta.url);
 const humanEntry = require.resolve("@vladmandic/human");
 const humanPackageDir = path.join(path.dirname(humanEntry), "..");
 const modelPath = `file://${path.join(humanPackageDir, "models")}`;
+
+/** BlazeFace and face-mesh scores must both clear this or the box is not a face. */
+export const MIN_FACE_DETECT_CONFIDENCE = 0.5;
+
 const human = new Human({
   backend: "tensorflow",
   modelBasePath: modelPath,
+  gesture: { enabled: false },
+  body: { enabled: false },
+  hand: { enabled: false },
+  object: { enabled: false },
   face: {
     enabled: true,
-    detector: { rotation: true, return: true, maxDetected: 20 },
-    mesh: { enabled: true },
+    detector: {
+      rotation: true,
+      return: true,
+      maxDetected: 20,
+      minConfidence: MIN_FACE_DETECT_CONFIDENCE,
+    },
+    mesh: { enabled: true, keepInvalid: false },
+    iris: { enabled: false },
+    emotion: { enabled: false },
     description: { enabled: true },
   },
 });
 
-const FACE_SIMILARITY_THRESHOLD = 0.5;
+/** Clustering / incremental upload match floor (ADR 0005). */
+export const FACE_SIMILARITY_THRESHOLD = 0.5;
+
+export function faceDescriptorSimilarity(a: number[], b: number[]): number {
+  return human.match.similarity(a, b);
+}
 
 /** Human `FaceResult.score` is an overall 0–1 style quality; we persist it for auto-tag confidence. */
 function clamp01(n: number): number {
@@ -30,9 +50,26 @@ function clamp01(n: number): number {
   return n;
 }
 
+export function isAcceptableFaceScore(
+  score: number | null | undefined,
+): score is number {
+  return (
+    typeof score === "number" &&
+    Number.isFinite(score) &&
+    score >= MIN_FACE_DETECT_CONFIDENCE
+  );
+}
+
 function detectorConfidence(score: number | undefined): number {
-  if (score == null || Number.isNaN(score)) return 0.65;
+  if (!isAcceptableFaceScore(score)) return 0;
   return clamp01(score);
+}
+
+export function autoTagConfidence(
+  detectorScore: number | null | undefined,
+  matchSimilarity = 1,
+): number {
+  return matchSimilarity * detectorConfidence(detectorScore ?? undefined);
 }
 
 /**
@@ -46,6 +83,8 @@ const faceDetectChain = {
 
 const MIN_IMAGE_BYTES = 24;
 const MAX_FACE_DETECT_IMAGE_BYTES = 40 * 1024 * 1024;
+/** Cap decode size for detector throughput; rotation stays on for EXIF-oriented shots. */
+const FACE_DETECT_MAX_EDGE = 1280;
 
 export interface FaceInImage {
   imageId: string;
@@ -57,24 +96,68 @@ export interface FaceInImage {
 
 type HumanInstance = InstanceType<typeof Human>;
 
+type FaceBox = { x: number; y: number; width: number; height: number };
+
+/** Map detector box (detect tensor pixels) to full-file pixel coords for crop/UI. */
+export function faceBoxIoU(
+  a: { x: number; y: number; width: number; height: number },
+  b: { x: number; y: number; width: number; height: number },
+): number {
+  const ax2 = a.x + a.width;
+  const ay2 = a.y + a.height;
+  const bx2 = b.x + b.width;
+  const by2 = b.y + b.height;
+  const ix1 = Math.max(a.x, b.x);
+  const iy1 = Math.max(a.y, b.y);
+  const ix2 = Math.min(ax2, bx2);
+  const iy2 = Math.min(ay2, by2);
+  const iw = Math.max(0, ix2 - ix1);
+  const ih = Math.max(0, iy2 - iy1);
+  const inter = iw * ih;
+  const areaA = a.width * a.height;
+  const areaB = b.width * b.height;
+  const union = areaA + areaB - inter;
+  return union <= 0 ? 0 : inter / union;
+}
+
+export function scaleFaceBoxToImage(
+  box: FaceBox,
+  scaleX: number,
+  scaleY: number,
+): FaceBox {
+  return {
+    x: box.x * scaleX,
+    y: box.y * scaleY,
+    width: box.width * scaleX,
+    height: box.height * scaleY,
+  };
+}
+
 function facesFromDetectResult(
   result: Awaited<ReturnType<HumanInstance["detect"]>>,
   imageId: string,
+  scaleX: number,
+  scaleY: number,
 ): FaceInImage[] {
-  const faces: FaceInImage[] = [];
-  for (const f of result.face) {
-    if (!f.embedding) continue;
+  return result.face.flatMap((f) => {
+    const embedding = f.embedding;
+    if (!embedding || !isAcceptableFaceScore(f.score)) return [];
     const box = f.box;
-    faces.push({
-      imageId,
-      descriptor: Array.from(f.embedding),
-      box: box
-        ? { x: box[0], y: box[1], width: box[2], height: box[3] }
-        : undefined,
-      detectorScore: typeof f.score === "number" ? f.score : null,
-    });
-  }
-  return faces;
+    return [
+      {
+        imageId,
+        descriptor: Array.from(embedding),
+        box: box
+          ? scaleFaceBoxToImage(
+              { x: box[0], y: box[1], width: box[2], height: box[3] },
+              scaleX,
+              scaleY,
+            )
+          : undefined,
+        detectorScore: f.score,
+      },
+    ];
+  });
 }
 
 const SUPPORTED_IMAGE_MAGIC = [
@@ -107,11 +190,39 @@ function isSupportedImageBuffer(buffer: Buffer): boolean {
   );
 }
 
-async function toDecodableBuffer(buffer: Buffer): Promise<Buffer> {
-  if (isWebp(buffer)) {
-    return Buffer.from(await sharp(buffer).png().toBuffer());
-  }
-  return buffer;
+type DecodedForDetect = {
+  buffer: Buffer;
+  /** multiply detector box coords to reach on-disk image pixel space (pre-EXIF-rotate extract) */
+  scaleX: number;
+  scaleY: number;
+};
+
+async function toDecodedForDetect(buffer: Buffer): Promise<DecodedForDetect> {
+  const pipeline = isWebp(buffer)
+    ? sharp(buffer).png()
+    : sharp(buffer, { failOn: "none" });
+  const meta = await pipeline.metadata();
+  const origW = meta.width ?? 1;
+  const origH = meta.height ?? 1;
+  const maxEdge = Math.max(origW, origH);
+  const resized =
+    maxEdge > FACE_DETECT_MAX_EDGE
+      ? pipeline.resize({
+          width: origW >= origH ? FACE_DETECT_MAX_EDGE : undefined,
+          height: origH > origW ? FACE_DETECT_MAX_EDGE : undefined,
+          fit: "inside",
+          withoutEnlargement: true,
+        })
+      : pipeline;
+  const out = Buffer.from(await resized.toBuffer());
+  const detectMeta = await sharp(out).metadata();
+  const detW = detectMeta.width ?? origW;
+  const detH = detectMeta.height ?? origH;
+  return {
+    buffer: out,
+    scaleX: origW / detW,
+    scaleY: origH / detH,
+  };
 }
 
 async function detectFacesFromBuffer(
@@ -123,13 +234,13 @@ async function detectFacesFromBuffer(
     logger.warn({ imageId }, "Face extraction skipped: unsupported image type");
     return [];
   }
-  const decoded = await toDecodableBuffer(buffer);
+  const { buffer: decoded, scaleX, scaleY } = await toDecodedForDetect(buffer);
   const tf = human.tf;
   const tensor = tf.node.decodeImage(decoded, 3);
 
   try {
     const result = await human.detect(tensor);
-    return facesFromDetectResult(result, imageId);
+    return facesFromDetectResult(result, imageId, scaleX, scaleY);
   } catch (err) {
     logger.error({ err, imageId }, "Face extraction failed");
     return [];
@@ -201,12 +312,14 @@ export interface ImagePersonEntry {
   personId: number;
   box?: { x: number; y: number; width: number; height: number };
   confidence: number;
+  descriptor?: number[];
 }
 
 interface ClusterFace {
   imageId: string;
   box?: { x: number; y: number; width: number; height: number };
   confidence: number;
+  descriptor: number[];
 }
 
 type FaceCluster = { id: number; descriptor: number[]; faces: ClusterFace[] };
@@ -233,7 +346,14 @@ function clusterFacesWithConfidence(
         {
           id: clusters.length + 1,
           descriptor: [...face.descriptor],
-          faces: [{ imageId: face.imageId, box: face.box, confidence: dc }],
+          faces: [
+            {
+              imageId: face.imageId,
+              box: face.box,
+              confidence: dc,
+              descriptor: [...face.descriptor],
+            },
+          ],
         },
       ];
     }
@@ -254,6 +374,7 @@ function clusterFacesWithConfidence(
           imageId: face.imageId,
           box: face.box,
           confidence: best.sim * dc,
+          descriptor: [...face.descriptor],
         },
       ],
     };
@@ -277,14 +398,35 @@ export async function clusterAllFaces(
   const imageToEntries = new Map<string, ImagePersonEntry[]>();
 
   for (const cluster of clusters) {
-    for (const { imageId, box, confidence } of cluster.faces) {
+    for (const { imageId, box, confidence, descriptor } of cluster.faces) {
       const existing = imageToEntries.get(imageId) ?? [];
       if (!existing.some((e) => e.personId === cluster.id)) {
-        existing.push({ personId: cluster.id, box, confidence });
+        existing.push({
+          personId: cluster.id,
+          box,
+          confidence,
+          descriptor: [...descriptor],
+        });
         imageToEntries.set(imageId, existing);
       }
     }
   }
 
   return imageToEntries;
+}
+
+/** L2-normalized mean of descriptors (empty in → null). */
+export function centroidDescriptor(
+  descriptors: readonly number[][],
+): number[] | null {
+  if (descriptors.length === 0) return null;
+  const dim = descriptors[0]?.length ?? 0;
+  if (dim === 0) return null;
+  const sum = descriptors.reduce<number[]>(
+    (acc, d) => d.map((v, i) => acc[i]! + v),
+    Array.from({ length: dim }, () => 0),
+  );
+  const mean = sum.map((v) => v / descriptors.length);
+  const norm = Math.sqrt(mean.reduce((s, v) => s + v * v, 0));
+  return norm > 0 ? mean.map((v) => v / norm) : mean;
 }

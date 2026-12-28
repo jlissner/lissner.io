@@ -1,5 +1,3 @@
-import { MEDIA_URL_QUERY_KEY } from "./media-viewer-url";
-
 export const GALLERY_QUERY_KEY = "q";
 export const GALLERY_SORT_KEY = "sort";
 export const GALLERY_PERSON_KEY = "person";
@@ -86,13 +84,4 @@ export function applyGalleryUrlState(
 
 export function readGalleryUrlState(): GalleryUrlState {
   return parseGalleryUrlState(window.location.search);
-}
-
-export function searchStringForPageNav(pageId: string): string | undefined {
-  const params = new URLSearchParams(window.location.search);
-  if (pageId !== "home") {
-    params.delete(MEDIA_URL_QUERY_KEY);
-  }
-  const qs = params.toString();
-  return qs === "" ? undefined : qs;
 }

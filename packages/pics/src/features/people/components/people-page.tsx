@@ -1,6 +1,4 @@
-import { useCallback, useRef, useState } from "react";
-import { errorMessage } from "@/api";
-import { useToast } from "@/components/ui/toast";
+import { useCallback, useRef } from "react";
 import { deleteMediaById } from "@/features/media/api";
 import { PeopleSidebar } from "./people-sidebar";
 import { PeopleDetail } from "./people-detail";
@@ -11,8 +9,8 @@ import { PeopleMatchFacesWizard } from "./people-match-faces-wizard";
 import { isImage } from "@/features/media/components/media-viewer/media-utils";
 import { MediaViewer } from "@/features/media/components/media-viewer";
 import { usePeoplePage } from "./use-people-page";
-import { runMatchFaces as runMatchFacesApi } from "../api";
-import { FaceMatchRunResponse } from "@lissner/shared";
+import { isPlaceholderPersonName } from "@lissner/shared";
+import { useFaceMatchBatch } from "../hooks/use-face-match-batch";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 
 interface PeoplePageProps {
@@ -22,18 +20,13 @@ interface PeoplePageProps {
 
 export function PeoplePage({ onUpdate, onViewAllPhotos }: PeoplePageProps) {
   const menuRef = useRef<HTMLDivElement>(null);
-  const { showToast } = useToast();
   const isMobile = useIsMobile();
-  const [matchFacesOpen, setMatchFacesOpen] = useState(false);
-  const [matchFacesBusy, setMatchFacesBusy] = useState(false);
-  const [matchFacesQueue, setMatchFacesQueue] = useState<
-    FaceMatchRunResponse["reviewQueue"]
-  >([]);
-
   const {
     people,
     fetchPeople,
     loading,
+    peopleSearch,
+    setPeopleSearch,
     selectedId,
     setSelectedId,
     selectedName,
@@ -67,20 +60,20 @@ export function PeoplePage({ onUpdate, onViewAllPhotos }: PeoplePageProps) {
     setAddModalOpen,
   } = usePeoplePage(onUpdate);
 
-  const runMatchFaces = useCallback(async () => {
-    setMatchFacesBusy(true);
-    try {
-      const data = (await runMatchFacesApi()) as FaceMatchRunResponse;
-      setMatchFacesQueue(data.reviewQueue ?? []);
-      setMatchFacesOpen(true);
-      await fetchPeople({ silent: true });
-      onUpdate?.();
-    } catch (err) {
-      showToast(errorMessage(err, "Match faces failed"));
-    } finally {
-      setMatchFacesBusy(false);
-    }
-  }, [fetchPeople, onUpdate, showToast]);
+  const onBatchComplete = useCallback(() => {
+    void fetchPeople({ silent: true });
+    onUpdate?.();
+  }, [fetchPeople, onUpdate]);
+
+  const {
+    busy: matchFacesBusy,
+    progressLabel: matchFacesProgressLabel,
+    startMatch: runMatchFaces,
+    matchFacesOpen,
+    setMatchFacesOpen,
+    matchFacesQueue,
+    descriptorsMissingCount,
+  } = useFaceMatchBatch(onBatchComplete);
 
   const handleDeleteMedia = useCallback(
     async (id: string) => {
@@ -104,9 +97,7 @@ export function PeoplePage({ onUpdate, onViewAllPhotos }: PeoplePageProps) {
   }, [setSelectedId]);
 
   const selectedPerson = people.find((p) => p.id === selectedId);
-  const hasPlaceholders = people.some((p) =>
-    p.name.trim().startsWith("Person"),
-  );
+  const hasPlaceholders = people.some((p) => isPlaceholderPersonName(p.name));
   const photoCount =
     selectedPerson?.photoCount ??
     previewMedia.filter((m) => isImage(m.mimeType, m.originalName)).length;
@@ -123,6 +114,8 @@ export function PeoplePage({ onUpdate, onViewAllPhotos }: PeoplePageProps) {
       {showList && (
         <PeopleSidebar
           people={people}
+          search={peopleSearch}
+          onSearchChange={setPeopleSearch}
           selectedId={selectedId}
           menuOpen={menuOpen}
           onSelect={handleSelectPerson}
@@ -132,10 +125,11 @@ export function PeoplePage({ onUpdate, onViewAllPhotos }: PeoplePageProps) {
             setEditDraft(p.name.startsWith("Person ") ? "" : p.name);
           }}
           onMerge={setMergeModal}
-          onDelete={handleDeletePerson}
+          onDelete={(person) => void handleDeletePerson(person)}
           onAddPerson={() => setAddModalOpen(true)}
           onMatchFaces={hasPlaceholders ? runMatchFaces : undefined}
           matchFacesBusy={matchFacesBusy}
+          matchFacesProgressLabel={matchFacesProgressLabel}
           menuRef={menuRef}
         />
       )}
@@ -206,6 +200,7 @@ export function PeoplePage({ onUpdate, onViewAllPhotos }: PeoplePageProps) {
       {matchFacesOpen && (
         <PeopleMatchFacesWizard
           initialQueue={matchFacesQueue}
+          descriptorsMissingCount={descriptorsMissingCount}
           namedPeople={people}
           onClose={() => setMatchFacesOpen(false)}
           onMerged={() => {

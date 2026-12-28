@@ -1,5 +1,6 @@
 import { useCallback, type Dispatch, type SetStateAction } from "react";
 import { errorMessage } from "@/api";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
 import {
   createPerson,
@@ -13,22 +14,11 @@ import {
 } from "../api";
 import type { MergeSuggestion, Person } from "./people-types";
 import type { PersonMediaItem } from "./use-people-preview";
-
-function faceTagLabel(count: number): string {
-  return count === 1 ? "face tag" : "face tags";
-}
-
-function deletePersonMessage(person: Person): string | false {
-  if (person.photoCount == null) {
-    return `Delete "${person.name}"? All their face tags will be removed.`;
-  }
-
-  if (person.photoCount === 0) {
-    return false;
-  }
-
-  return `Delete "${person.name}"? This will remove ${person.photoCount} ${faceTagLabel(person.photoCount)}.`;
-}
+import {
+  personDeleteConfirmMessage,
+  personFaceTagCount,
+  shouldConfirmPersonDelete,
+} from "./person-delete-confirm";
 
 interface UsePeopleMutationsOptions {
   selectedId: number | null;
@@ -65,6 +55,7 @@ export function usePeopleMutations({
   editModal,
   editDraft,
 }: UsePeopleMutationsOptions) {
+  const { confirm } = useConfirm();
   const { showToast } = useToast();
 
   const handleReassign = useCallback(
@@ -126,7 +117,11 @@ export function usePeopleMutations({
   const handleBulkRemoveFromPhotos = useCallback(
     async (mediaIds: string[]): Promise<boolean> => {
       if (!selectedId || mediaIds.length === 0) return false;
-      const confirmed = confirm(`Remove tag from ${mediaIds.length} photo(s)?`);
+      const confirmed = await confirm({
+        message: `Remove tag from ${mediaIds.length} photo(s)?`,
+        confirmLabel: "Remove",
+        variant: "danger",
+      });
       if (!confirmed) return false;
 
       const results = await Promise.allSettled(
@@ -161,6 +156,7 @@ export function usePeopleMutations({
       setPreviewMedia,
       setViewingMedia,
       showToast,
+      confirm,
     ],
   );
 
@@ -203,11 +199,16 @@ export function usePeopleMutations({
 
   const handleDeletePerson = useCallback(
     async (person: Person) => {
-      const msg = deletePersonMessage(person);
-      const confirmed = msg === false || confirm(msg);
-
-      if (!confirmed) return;
-
+      const tagCount = personFaceTagCount(person);
+      if (shouldConfirmPersonDelete(tagCount)) {
+        const confirmed = await confirm({
+          message: personDeleteConfirmMessage(person),
+          title: "Delete person",
+          confirmLabel: "Delete",
+          variant: "danger",
+        });
+        if (!confirmed) return;
+      }
       try {
         if (isAdmin) {
           await deletePersonViaDirectory(person.id);
@@ -232,6 +233,7 @@ export function usePeopleMutations({
       setEditModal,
       setMergeModal,
       showToast,
+      confirm,
     ],
   );
 

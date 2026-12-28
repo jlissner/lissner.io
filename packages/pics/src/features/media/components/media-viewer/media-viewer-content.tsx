@@ -28,6 +28,7 @@ import { useViewerGestures } from "./use-viewer-gestures";
 import { FullscreenImage } from "./fullscreen-image";
 import type { MediaItem } from "./media-utils";
 import { errorMessage, prependApiUrl } from "@/api";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { postRotateMedia90 } from "@/features/media/api";
 import { downloadMediaFile } from "@/features/media/lib/download-media-file";
 import { useIsMobile } from "@/hooks/use-is-mobile";
@@ -61,6 +62,7 @@ export function MediaViewerContent({
   onUpdate,
   onDelete,
 }: MediaViewerContentProps) {
+  const { confirm } = useConfirm();
   const imgRef = useRef<HTMLImageElement>(null);
   const pixelMp = isPixelMotionPhotoBasename(item.originalName);
   const hasMotionPair = hasMotionCompanion(item.motionCompanionId);
@@ -118,6 +120,7 @@ export function MediaViewerContent({
     handleAssignFace,
     handleReassignFace,
     handleDismissAutoTagged,
+    handleConfirmAutoTagged,
   } = useMediaViewerFaces({
     mediaId: item.id,
     taggingMode,
@@ -148,12 +151,13 @@ export function MediaViewerContent({
 
   const handleDelete = useCallback(async () => {
     if (!onDelete) return;
-    if (
-      !confirm(
-        `Move “${item.originalName}” to the recycle bin? An admin can restore it later.`,
-      )
-    )
-      return;
+    const accepted = await confirm({
+      message: `Move “${item.originalName}” to the recycle bin? An admin can restore it later.`,
+      title: "Move to recycle bin",
+      confirmLabel: "Move",
+      variant: "danger",
+    });
+    if (!accepted) return;
     setDeleteError(null);
     setDeleting(true);
     try {
@@ -164,7 +168,7 @@ export function MediaViewerContent({
     } finally {
       setDeleting(false);
     }
-  }, [item.id, item.originalName, onClose, onDelete]);
+  }, [confirm, item.id, item.originalName, onClose, onDelete]);
 
   const handleDownload = useCallback(() => {
     downloadMediaFile(item.id, item.originalName);
@@ -244,6 +248,9 @@ export function MediaViewerContent({
         showDetected={showDetectedFaces}
         onDismissAutoTagged={(personId) => {
           void handleDismissAutoTagged(personId);
+        }}
+        onConfirmAutoTagged={(personId) => {
+          void handleConfirmAutoTagged(personId);
         }}
       />
     ) : null;

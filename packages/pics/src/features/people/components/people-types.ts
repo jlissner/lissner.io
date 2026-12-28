@@ -2,6 +2,7 @@ export interface Person {
   id: number;
   name: string;
   photoCount?: number;
+  faceTagCount?: number;
   representativeMediaId?: string | null;
 }
 

@@ -455,6 +455,18 @@
   flex-wrap: wrap;
 }
 
+.confirm-modal {
+  z-index: calc(var(--z-modal) + 10);
+}
+
+.confirm-modal__message {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text);
+  line-height: var(--leading-relaxed, 1.5);
+  white-space: pre-wrap;
+}
+
 /* ========== Form ========== */
 .form__group {
   margin-bottom: var(--space-4);

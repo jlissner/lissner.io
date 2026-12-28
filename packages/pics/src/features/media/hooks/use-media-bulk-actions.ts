@@ -5,6 +5,7 @@ import {
   type SetStateAction,
 } from "react";
 import { errorMessage } from "@/api";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import type { MediaItem } from "@/features/media/components/media-viewer/media-utils";
 import { downloadMediaFiles } from "../lib/download-media-file";
 import { deleteMediaById, runBulkIndex, triggerIndex } from "../api";
@@ -24,6 +25,7 @@ export function useMediaBulkActions({
   clearSelection,
   setToolbarError,
 }: UseMediaBulkActionsOptions) {
+  const { confirm } = useConfirm();
   const [bulkAction, setBulkAction] = useState<
     "idle" | "deleting" | "indexing"
   >("idle");
@@ -82,13 +84,14 @@ export function useMediaBulkActions({
 
   const handleBulkDeleteWrapped = useCallback(async () => {
     const ids = Array.from(selected);
-    if (
-      !ids.length ||
-      !confirm(
-        `Move ${ids.length} file(s) to the recycle bin? An admin can restore them later.`,
-      )
-    )
-      return;
+    if (!ids.length) return;
+    const accepted = await confirm({
+      message: `Move ${ids.length} file(s) to the recycle bin? An admin can restore them later.`,
+      title: "Move to recycle bin",
+      confirmLabel: "Move",
+      variant: "danger",
+    });
+    if (!accepted) return;
     setBulkAction("deleting");
     try {
       await handleBulkDelete(ids);
@@ -96,7 +99,7 @@ export function useMediaBulkActions({
     } finally {
       setBulkAction("idle");
     }
-  }, [selected, handleBulkDelete, clearSelection]);
+  }, [confirm, selected, handleBulkDelete, clearSelection]);
 
   const handleBulkIndexWrapped = useCallback(async () => {
     const ids = Array.from(selected);

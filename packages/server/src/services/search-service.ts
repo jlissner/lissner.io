@@ -7,9 +7,8 @@ import { logger } from "../logger.js";
 import * as db from "../db/media.js";
 import { getEmbedding, cosineSimilarity } from "../embeddings.js";
 import { indexMediaItems } from "../indexing/media.js";
-import { buildActivitySnapshot } from "../activity/snapshot.js";
+import { getActivitySnapshot } from "./activity-service.js";
 import {
-  getIndexJobState,
   startIndexJob,
   finishIndexJob,
   failIndexJob,
@@ -20,10 +19,8 @@ import {
   parseSearchQuery,
   SearchQueryAst,
 } from "../lib/search-query-parser.js";
-import { getSyncState } from "../s3/sync-state.js";
-
 export function getIndexStatusBody(): IndexActivitySlice {
-  const snap = buildActivitySnapshot(getIndexJobState(), getSyncState());
+  const snap = getActivitySnapshot();
   const s = snap.index;
   return {
     inProgress: s.inProgress,

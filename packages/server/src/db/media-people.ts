@@ -10,12 +10,33 @@ type Box = { x: number; y: number; width: number; height: number };
 type NullableBox = { [K in keyof Box]: Box[K] | null };
 
 const FACE_COLUMNS =
-  "(media_id, person_id, x, y, width, height, confidence, source)";
-const FACE_VALUES = "VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+  "(media_id, person_id, x, y, width, height, confidence, source, descriptor)";
+const FACE_VALUES = "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
 const INSERT_FACE_IGNORE = `INSERT INTO image_people ${FACE_COLUMNS} ${FACE_VALUES} ON CONFLICT (media_id, person_id) DO NOTHING`;
 const INSERT_FACE = `INSERT INTO image_people ${FACE_COLUMNS} ${FACE_VALUES}`;
-const REPLACE_FACE = `${INSERT_FACE} ON CONFLICT (media_id, person_id) DO UPDATE SET x = excluded.x, y = excluded.y, width = excluded.width, height = excluded.height, confidence = excluded.confidence, source = excluded.source`;
+const REPLACE_FACE = `${INSERT_FACE} ON CONFLICT (media_id, person_id) DO UPDATE SET x = excluded.x, y = excluded.y, width = excluded.width, height = excluded.height, confidence = excluded.confidence, source = excluded.source, descriptor = excluded.descriptor`;
+
+const serializeDescriptor = (
+  descriptor: number[] | undefined | null,
+): string | null =>
+  descriptor != null && descriptor.length > 0
+    ? JSON.stringify(descriptor)
+    : null;
+
+const parseDescriptor = (raw: string | null | undefined): number[] | null => {
+  if (raw == null || raw === "") return null;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) &&
+      parsed.length > 0 &&
+      parsed.every((x) => typeof x === "number")
+      ? (parsed as number[])
+      : null;
+  } catch {
+    return null;
+  }
+};
 
 const sequence = <T>(
   items: readonly T[],
@@ -34,6 +55,7 @@ const faceParams = (
   box: NullableBox,
   confidence: number | null,
   source: "auto" | "manual",
+  descriptor?: number[] | null,
 ): unknown[] => [
   mediaId,
   personId,
@@ -43,6 +65,7 @@ const faceParams = (
   box.height,
   confidence,
   source,
+  serializeDescriptor(descriptor),
 ];
 
 const NO_BOX: NullableBox = { x: null, y: null, width: null, height: null };
@@ -89,6 +112,7 @@ export async function setImagePeople(
     personId: number;
     box?: Box;
     confidence?: number;
+    descriptor?: number[];
   }>,
 ): Promise<void> {
   // Re-indexing should only replace auto-detected tags; preserve manual edits.
@@ -96,11 +120,20 @@ export async function setImagePeople(
     "DELETE FROM image_people WHERE media_id = ? AND COALESCE(source, 'auto') = 'auto'",
     [mediaId],
   );
-  await sequence(uniqueByPersonId(entries), ({ personId, box, confidence }) =>
-    execute(
-      INSERT_FACE_IGNORE,
-      faceParams(mediaId, personId, box ?? NO_BOX, confidence ?? null, "auto"),
-    ),
+  await sequence(
+    uniqueByPersonId(entries),
+    ({ personId, box, confidence, descriptor }) =>
+      execute(
+        INSERT_FACE_IGNORE,
+        faceParams(
+          mediaId,
+          personId,
+          box ?? NO_BOX,
+          confidence ?? null,
+          "auto",
+          descriptor,
+        ),
+      ),
   );
 }
 
@@ -148,14 +181,23 @@ export async function mergePeople(
   mergeFromId: number,
 ): Promise<void> {
   if (keepId === mergeFromId) return;
-  const rows = await queryAll<NullableBox & { media_id: string }>(
-    "SELECT media_id, x, y, width, height FROM image_people WHERE person_id = ?",
+  const rows = await queryAll<
+    NullableBox & { media_id: string; descriptor: string | null }
+  >(
+    "SELECT media_id, x, y, width, height, descriptor FROM image_people WHERE person_id = ?",
     [mergeFromId],
   );
   await sequence(rows, (row) =>
     execute(
       INSERT_FACE_IGNORE,
-      faceParams(row.media_id, keepId, row, 1, "manual"),
+      faceParams(
+        row.media_id,
+        keepId,
+        row,
+        1,
+        "manual",
+        parseDescriptor(row.descriptor),
+      ),
     ),
   );
   await execute("DELETE FROM image_people WHERE person_id = ?", [mergeFromId]);
@@ -170,6 +212,24 @@ const countByPersonId = async (
 ): Promise<number> => {
   const row = await queryOne<{ count: number | string }>(
     `SELECT COUNT(*) AS count FROM ${table} WHERE person_id = ?`,
+    [personId],
+  );
+  return Number(row?.count ?? 0);
+};
+
+export const isPersonAuthReferenced = async (
+  personId: number,
+): Promise<boolean> => {
+  const users = await countByPersonId("users", personId);
+  const whitelist = await countByPersonId("auth_whitelist", personId);
+  return users > 0 || whitelist > 0;
+};
+
+export const getFaceTagCountForPerson = async (
+  personId: number,
+): Promise<number> => {
+  const row = await queryOne<{ count: number | string }>(
+    "SELECT COUNT(*) AS count FROM image_people WHERE person_id = ?",
     [personId],
   );
   return Number(row?.count ?? 0);
@@ -395,6 +455,60 @@ export async function getUntaggedPlaceholderPersonIds(): Promise<number[]> {
        AND NOT EXISTS (SELECT 1 FROM image_people ip WHERE ip.person_id = pn.person_id)`,
   );
   return rows.map((r) => r.person_id);
+}
+
+/** Stored face embeddings for match/cluster (highest confidence first). */
+export async function getStoredFaceDescriptorsForPerson(
+  personId: number,
+  limit: number,
+  options?: { excludeMediaAlsoTaggedWithPersonId?: number },
+): Promise<number[][]> {
+  const otherId = options?.excludeMediaAlsoTaggedWithPersonId;
+  const excludeSql =
+    otherId != null
+      ? ` AND NOT EXISTS (
+          SELECT 1 FROM image_people ip2
+          WHERE ip2.media_id = image_people.media_id AND ip2.person_id = ?
+        )`
+      : "";
+  const params =
+    otherId != null ? [personId, otherId, limit] : [personId, limit];
+  const rows = await queryAll<{
+    descriptor: string | null;
+    confidence: number | null;
+  }>(
+    `SELECT descriptor, confidence FROM image_people
+     WHERE person_id = ? AND descriptor IS NOT NULL AND descriptor <> ''
+     ${excludeSql}
+     ORDER BY confidence DESC NULLS LAST
+     LIMIT ?`,
+    params,
+  );
+  return rows
+    .map((r) => parseDescriptor(r.descriptor))
+    .filter((d): d is number[] => d != null);
+}
+
+/** Person id → stored descriptors for incremental upload clustering. */
+export async function getAllStoredPersonDescriptors(): Promise<
+  Map<number, number[][]>
+> {
+  const rows = await queryAll<{
+    person_id: number;
+    descriptor: string | null;
+  }>(
+    `SELECT person_id, descriptor FROM image_people
+     WHERE descriptor IS NOT NULL AND descriptor <> ''`,
+  );
+  const initial = new Map<number, number[][]>();
+  return rows.reduce((map, row) => {
+    const d = parseDescriptor(row.descriptor);
+    if (d == null) return map;
+    const next = new Map(map);
+    const prev = map.get(row.person_id) ?? [];
+    next.set(row.person_id, [...prev, d]);
+    return next;
+  }, initial);
 }
 
 export async function getRepresentativeMediaId(

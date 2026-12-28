@@ -1,11 +1,10 @@
 import type { BackupSyncStatusResponse } from "@lissner/shared";
-import { buildActivitySnapshot } from "../activity/snapshot.js";
-import { getIndexJobState } from "../indexing/job-store.js";
+import { getActivitySnapshot } from "./activity-service.js";
 import { runSync } from "../s3/sync-runner.js";
-import { getSyncState, isSyncInProgress } from "../s3/sync-state.js";
+import { isSyncInProgress } from "../s3/sync-state.js";
 
 export function getSyncStatusBody(): BackupSyncStatusResponse {
-  const snap = buildActivitySnapshot(getIndexJobState(), getSyncState());
+  const snap = getActivitySnapshot();
   const s = snap.sync;
   return {
     inProgress: s.inProgress,

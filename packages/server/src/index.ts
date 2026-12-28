@@ -11,6 +11,7 @@ import {
   attachActivityWebSocket,
   broadcastActivity,
 } from "./activity/broadcast.js";
+import { setFaceMatchJobChangeListener } from "./faces/match-job-store.js";
 import { setIndexJobChangeListener } from "./indexing/job-store.js";
 import { logger } from "./logger.js";
 import { setSyncChangeListener } from "./s3/sync-state.js";
@@ -22,6 +23,7 @@ await runStartupMaintenance();
 const app = createConfiguredApp();
 
 setIndexJobChangeListener(() => broadcastActivity());
+setFaceMatchJobChangeListener(() => broadcastActivity());
 setSyncChangeListener(() => broadcastActivity());
 attachActivityWebSocket(app);
 

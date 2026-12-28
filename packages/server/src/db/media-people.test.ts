@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { execute, queryAll, queryOne } from "./client.js";
 import {
   deletePersonSafe,
+  getFaceTagCountForPerson,
   getMediaForPerson,
   resetMediaPeopleStatementCache,
 } from "./media-people.js";
@@ -32,6 +33,7 @@ describe("media-people delete semantics", () => {
       ["m1", 1001],
     );
 
+    expect(await getFaceTagCountForPerson(1001)).toBe(1);
     expect(await deletePersonSafe(1001)).toEqual({ ok: true });
 
     const tags = await queryAll(

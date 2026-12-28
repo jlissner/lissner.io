@@ -11,6 +11,7 @@ interface MediaViewerFaceOverlayProps {
   /** When false, dashed detection boxes are hidden (manual tagging only). */
   showDetected?: boolean;
   onDismissAutoTagged?: (personId: number) => void;
+  onConfirmAutoTagged?: (personId: number) => void;
 }
 
 function pct(value: number, total: number): string {
@@ -24,6 +25,7 @@ export function MediaViewerFaceOverlay({
   onAssigningFaceChange,
   showDetected = true,
   onDismissAutoTagged,
+  onConfirmAutoTagged,
 }: MediaViewerFaceOverlayProps) {
   const img = imgRef.current;
   if (!img) return null;
@@ -99,26 +101,54 @@ export function MediaViewerFaceOverlay({
               {t.name}
               {isAuto && low ? " · low confidence" : ""}
             </span>
-            {isAuto && onDismissAutoTagged && (
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                className="u-self-start"
+            {isAuto && (onConfirmAutoTagged || onDismissAutoTagged) && (
+              <div
                 style={{
-                  fontSize: "0.75rem",
-                  padding: "2px 8px",
+                  display: "flex",
+                  flexWrap: "wrap",
+                  gap: 4,
                   pointerEvents: "auto",
                 }}
-                aria-label={`Dismiss auto tag for ${t.name}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  e.preventDefault();
-                  onDismissAutoTagged(t.personId);
-                }}
               >
-                Dismiss
-              </Button>
+                {onConfirmAutoTagged && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    style={{
+                      fontSize: "0.75rem",
+                      padding: "2px 8px",
+                    }}
+                    aria-label={`Confirm auto tag for ${t.name}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      e.preventDefault();
+                      onConfirmAutoTagged(t.personId);
+                    }}
+                  >
+                    Confirm
+                  </Button>
+                )}
+                {onDismissAutoTagged && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    style={{
+                      fontSize: "0.75rem",
+                      padding: "2px 8px",
+                    }}
+                    aria-label={`Dismiss auto tag for ${t.name}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      e.preventDefault();
+                      onDismissAutoTagged(t.personId);
+                    }}
+                  >
+                    Dismiss
+                  </Button>
+                )}
+              </div>
             )}
           </div>
         );

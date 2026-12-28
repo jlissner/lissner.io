@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { errorMessage } from "@/api";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import {
   deleteDataExplorerRow,
   getDataExplorerRows,
@@ -35,6 +36,7 @@ function formatSearchMeta(count: number, query: string): string {
 }
 
 export function DataExplorer() {
+  const { confirm } = useConfirm();
   const queryClient = useQueryClient();
   const [selectedTable, setSelectedTable] = useState<string | null>(null);
   const [limit] = useState(50);
@@ -153,7 +155,14 @@ export function DataExplorer() {
 
   const handleDelete = useCallback(
     async (row: Record<string, unknown>) => {
-      if (!selectedTable || !schema || !confirm("Delete this row?")) return;
+      if (!selectedTable || !schema) return;
+      const accepted = await confirm({
+        message: "Delete this row?",
+        title: "Delete row",
+        confirmLabel: "Delete",
+        variant: "danger",
+      });
+      if (!accepted) return;
       const pkCols = schema.filter((c) => c.pk).map((c) => c.name);
       const pk: Record<string, unknown> = {};
       for (const c of pkCols) pk[c] = row[c];
@@ -165,7 +174,7 @@ export function DataExplorer() {
         setMutationError(errorMessage(err, "Delete failed"));
       }
     },
-    [selectedTable, schema, invalidateTableData],
+    [confirm, selectedTable, schema, invalidateTableData],
   );
 
   const pkCols = schema?.filter((c) => c.pk).map((c) => c.name) ?? [];

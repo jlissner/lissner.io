@@ -45,9 +45,26 @@ type SyncActivitySlice = {
   lastError: string | null;
 };
 
+export type FaceMatchActivitySlice = {
+  inProgress: boolean;
+  /** Set while POST /api/people/match-faces job is running. */
+  jobId: string | null;
+  startedAt: string | null;
+  elapsedSeconds: number | null;
+  progressProcessed: number;
+  progressTotal: number;
+  /** True when review queue is available via GET /people/match-faces/result/:jobId */
+  resultReady: boolean;
+  /** Set when resultReady — id for GET /people/match-faces/result/:jobId */
+  completedJobId: string | null;
+  reviewCount: number;
+  lastError: string | null;
+};
+
 /** Unified activity snapshot (one shape for REST + WebSocket). */
 export type ActivitySnapshot = {
   v: 1;
   index: IndexActivitySlice;
   sync: SyncActivitySlice;
+  faceMatch: FaceMatchActivitySlice;
 };

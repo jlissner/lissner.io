@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../db/media.js", () => ({
   getAllPersonIds: vi.fn(),
   deletePersonSafe: vi.fn(),
+  isPersonAuthReferenced: vi.fn(),
   mergePeople: vi.fn(),
 }));
 
@@ -49,6 +50,7 @@ describe("deletePersonById", () => {
   beforeEach(() => {
     vi.mocked(db.getAllPersonIds).mockResolvedValue([1, 2]);
     vi.mocked(db.deletePersonSafe).mockReset();
+    vi.mocked(db.isPersonAuthReferenced).mockResolvedValue(false);
   });
 
   it("returns not_found when person does not exist", async () => {
@@ -59,15 +61,13 @@ describe("deletePersonById", () => {
     });
   });
 
-  it("returns linked_to_user when db refuses delete", async () => {
-    vi.mocked(db.deletePersonSafe).mockResolvedValue({
-      ok: false,
-      reason: "linked_to_user",
-    });
+  it("returns linked_to_user when person is tied to auth", async () => {
+    vi.mocked(db.isPersonAuthReferenced).mockResolvedValue(true);
     expect(await deletePersonById(2)).toEqual({
       ok: false,
       reason: "linked_to_user",
     });
+    expect(db.deletePersonSafe).not.toHaveBeenCalled();
   });
 
   it("deletes when safe", async () => {

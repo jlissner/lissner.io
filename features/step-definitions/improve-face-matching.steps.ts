@@ -129,28 +129,46 @@ Given(
       uploadedAt: row.uploadedAt,
     });
 
-    if (process.env.BDD_FACE_DETECT_OFF === "1") {
+    // BDD skips Human. The no-face fixture must stay untagged.
+    if (
+      process.env.BDD_FACE_DETECT_OFF === "1" &&
+      !logicalPath.includes("no-human")
+    ) {
       const mp = await import("../../packages/server/dist/db/media-people.js");
       const pid = await mp.createNewPerson();
-      const conf = logicalPath.includes("no-human") ? 0.35 : 0.85;
       await mp.setImagePeople(body.id, [
         {
           personId: pid,
           box: { x: 0.2, y: 0.2, width: 0.35, height: 0.4 },
-          confidence: conf,
+          confidence: 0.85,
         },
       ]);
     }
   },
 );
 
+let lastFacesRedetect: boolean | undefined;
+
 When(
   "I open that media in the media viewer",
   async function (this: FaceMatchWorld) {
     assert.ok(this.fixtureMediaId);
-    await fetchJson(this, `/media/${this.fixtureMediaId}/faces`);
+    const base = await ensureServer(this);
+    const res = await fetch(`${base}/media/${this.fixtureMediaId}/faces`, {
+      headers: this.cookie ? { cookie: this.cookie } : {},
+    });
+    this.lastStatus = res.status;
+    const header = res.headers.get("x-face-redetect");
+    lastFacesRedetect =
+      header === "1" ? true : header === "0" ? false : undefined;
+    const text = await res.text();
+    this.lastJson = text === "" ? null : (JSON.parse(text) as unknown);
   },
 );
+
+Then("face detection is not run for that faces request", function () {
+  assert.equal(lastFacesRedetect, false);
+});
 
 Then(
   "I see at least one face region available for assignment",
@@ -168,57 +186,14 @@ Then(
   },
 );
 
-Then(
-  "every face region shown for that media is indicated as low confidence",
-  async function (this: FaceMatchWorld) {
-    assert.ok(this.fixtureMediaId);
-    await fetchJson(this, `/media/${this.fixtureMediaId}/faces`);
-    assert.equal(this.lastStatus, 200);
-    const j = this.lastJson as {
-      tagged?: Array<{ source?: string; confidence?: number | null }>;
-    };
-    const tagged = j.tagged ?? [];
-    if (tagged.length === 0) {
-      return;
-    }
-    for (const t of tagged) {
-      const isManual = t.source === "manual";
-      if (isManual) continue;
-      const c = t.confidence ?? 0;
-      assert.ok(
-        c < 0.72,
-        `Expected low-confidence auto tag, got confidence=${String(c)} source=${String(t.source)}`,
-      );
-    }
-  },
-);
-
-Then(
-  "I can dismiss every face region shown for that media",
-  async function (this: FaceMatchWorld) {
-    assert.ok(this.fixtureMediaId);
-    await fetchJson(this, `/media/${this.fixtureMediaId}/faces`);
-    const j = this.lastJson as {
-      tagged?: Array<{ personId: number; source?: string }>;
-    };
-    const tagged = j.tagged ?? [];
-    for (const t of tagged) {
-      if (t.source === "manual") continue;
-      const del = await fetch(
-        `${this.baseUrl}/media/${this.fixtureMediaId}/people/${t.personId}`,
-        {
-          method: "DELETE",
-          headers: this.cookie ? { cookie: this.cookie } : {},
-        },
-      );
-      assert.ok(del.status === 204 || del.status === 200);
-    }
-    await fetchJson(this, `/media/${this.fixtureMediaId}/faces`);
-    const after = this.lastJson as { tagged?: Array<{ source?: string }> };
-    const rest = (after.tagged ?? []).filter((x) => x.source !== "manual");
-    assert.equal(rest.length, 0);
-  },
-);
+Then("that media has no auto face tags", function (this: FaceMatchWorld) {
+  assert.equal(this.lastStatus, 200);
+  const j = this.lastJson as {
+    tagged?: Array<{ source?: string }>;
+  };
+  const auto = (j.tagged ?? []).filter((t) => t.source !== "manual");
+  assert.equal(auto.length, 0);
+});
 
 Given(
   "a placeholder person exists with face samples derived from indexing",
@@ -257,6 +232,31 @@ Given(
   },
 );
 
+async function pollFaceMatchResult(world: FaceMatchWorld, jobId: string) {
+  const base = await ensureServer(world);
+  const deadline = Date.now() + 60_000;
+  while (Date.now() < deadline) {
+    const res = await fetch(
+      `${base}/people/match-faces/result/${encodeURIComponent(jobId)}`,
+      {
+        headers: world.cookie ? { cookie: world.cookie } : {},
+      },
+    );
+    world.lastStatus = res.status;
+    const text = await res.text();
+    if (res.ok) {
+      world.lastJson = text === "" ? null : (JSON.parse(text) as unknown);
+      return;
+    }
+    if (res.status !== 425) {
+      world.lastJson = text === "" ? null : (JSON.parse(text) as unknown);
+      return;
+    }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error("face match job timed out");
+}
+
 When(
   "I run automatic face matching for placeholders",
   async function (this: FaceMatchWorld) {
@@ -265,6 +265,10 @@ When(
       headers: { "content-type": "application/json" },
       body: "{}",
     });
+    const start = this.lastJson as { jobId?: string } | null;
+    assert.equal(this.lastStatus, 202);
+    assert.ok(start?.jobId);
+    await pollFaceMatchResult(this, start.jobId);
   },
 );
 

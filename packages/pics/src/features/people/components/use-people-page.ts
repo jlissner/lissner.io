@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useAuth } from "@/features/auth/hooks/use-auth";
+import { usePeopleUrl } from "../hooks/use-people-url";
 import { usePeopleList } from "./use-people-list";
 import { usePeopleMutations } from "./use-people-mutations";
 import { usePeoplePreview } from "./use-people-preview";
@@ -7,7 +8,11 @@ import { usePeopleUiState } from "./use-people-ui-state";
 
 export function usePeoplePage(onUpdate?: () => void) {
   const { user } = useAuth();
-  const listState = usePeopleList();
+  const peopleUrl = usePeopleUrl();
+  const listState = usePeopleList({
+    selectedId: peopleUrl.personId,
+    setSelectedId: peopleUrl.setPersonId,
+  });
   const uiState = usePeopleUiState();
   const previewState = usePeoplePreview({
     selectedId: listState.selectedId,
@@ -62,6 +67,9 @@ export function usePeoplePage(onUpdate?: () => void) {
     people: listState.people,
     fetchPeople: listState.fetchPeople,
     loading: listState.loading,
+    peopleSearch: peopleUrl.q ?? "",
+    setPeopleSearch: (value: string) =>
+      peopleUrl.setQ(value === "" ? null : value),
     selectedId: listState.selectedId,
     setSelectedId: listState.setSelectedId,
     selectedName: listState.selectedName,

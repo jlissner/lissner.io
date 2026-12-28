@@ -2,10 +2,8 @@ import { parse as parseUrl } from "node:url";
 import type { Server } from "node:http";
 import type { WebSocket as WsClient } from "ws";
 import { WebSocketServer } from "ws";
-import { buildActivitySnapshot } from "./snapshot.js";
-import { getIndexJobState } from "../indexing/job-store.js";
+import { getActivitySnapshot } from "../services/activity-service.js";
 import { validateSessionFromCookie } from "../auth/middleware.js";
-import { getSyncState } from "../s3/sync-state.js";
 
 const clients = new Set<WsClient>();
 
@@ -31,7 +29,7 @@ if (typeof pingInterval.unref === "function") {
 }
 
 export function broadcastActivity(): void {
-  const payload = buildActivitySnapshot(getIndexJobState(), getSyncState());
+  const payload = getActivitySnapshot();
   const msg = JSON.stringify({ type: "activity", v: 1, payload });
   for (const ws of clients) {
     if (ws.readyState === WS_OPEN) {
@@ -64,7 +62,7 @@ export function attachActivityWebSocket(server: Server): void {
 
     wss.handleUpgrade(request, socket, head, (ws) => {
       clients.add(ws);
-      const payload = buildActivitySnapshot(getIndexJobState(), getSyncState());
+      const payload = getActivitySnapshot();
       ws.send(JSON.stringify({ type: "activity", v: 1, payload }));
 
       ws.on("pong", () => {
