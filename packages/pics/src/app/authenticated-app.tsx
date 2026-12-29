@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import {
   lazy,
   Suspense,
@@ -15,6 +16,7 @@ import { UploadModal } from "@/features/media/components/upload-modal";
 import { useAuth } from "@/features/auth/hooks/use-auth";
 import { NAV_ITEMS, pageToPath, pathToPage, type PageId } from "@/config/nav";
 import { searchStringForPageNav } from "@/config/page-url";
+import { invalidateGalleryQueries } from "@/features/media/lib/invalidate-gallery";
 
 const HomePage = lazy(async () => {
   const m = await import("@/features/media/components/home-page");
@@ -36,6 +38,7 @@ function buildPathWithSearch(path: string, search?: string): string {
 
 export function AuthenticatedApp() {
   const { user, logout } = useAuth();
+  const queryClient = useQueryClient();
   const canLogOut = user != null;
   const [page, setPage] = useState<PageId>(() =>
     pathToPage(window.location.pathname),
@@ -60,8 +63,8 @@ export function AuthenticatedApp() {
   }, []);
 
   const fetchItems = useCallback(() => {
-    window.dispatchEvent(new CustomEvent("home-refresh"));
-  }, []);
+    invalidateGalleryQueries(queryClient);
+  }, [queryClient]);
 
   const handleOpenUploadModal = useCallback(() => setUploadModalOpen(true), []);
   const handleCloseUploadModal = useCallback(

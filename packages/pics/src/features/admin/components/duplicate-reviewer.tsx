@@ -1,4 +1,6 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
+import { invalidateGalleryQueries } from "@/features/media/lib/invalidate-gallery";
 import { errorMessage, prependApiUrl } from "@/api";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -35,6 +37,7 @@ function willDeleteId(
 
 export function DuplicateReviewer() {
   const { confirm } = useConfirm();
+  const queryClient = useQueryClient();
   const [duplicates, setDuplicates] = useState<DuplicateMatch[]>([]);
   const [findingDuplicates, setFindingDuplicates] = useState(false);
   const [deletingSelected, setDeletingSelected] = useState(false);
@@ -116,12 +119,13 @@ export function DuplicateReviewer() {
           }),
         ),
       );
+      invalidateGalleryQueries(queryClient);
     } catch (err) {
       setError(errorMessage(err, "Failed to delete selected"));
     } finally {
       setDeletingSelected(false);
     }
-  }, [confirm, mediaIdsToDelete]);
+  }, [confirm, mediaIdsToDelete, queryClient]);
 
   const setDecisionForRow = useCallback(
     (dup: DuplicateMatch, decision: DuplicateDecision) => {

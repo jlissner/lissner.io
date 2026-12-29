@@ -29,6 +29,14 @@ export function useGalleryViewer({
     if (pending && pending.id !== item?.id) setItem(pending);
   }, [pending, item?.id]);
 
+  useEffect(() => {
+    if (item == null || index != null) return;
+    const placed = findLoadedIndex(item.id);
+    if (placed == null) return;
+    setIndex(placed);
+    onIndexChange?.(placed);
+  }, [item, index, findLoadedIndex, onIndexChange]);
+
   const openAtIndex = useCallback(
     (next: number) => {
       setIndex(next);
@@ -50,11 +58,19 @@ export function useGalleryViewer({
     [findLoadedIndex, onIndexChange],
   );
 
+  const placeAtIndex = useCallback(
+    (next: number) => {
+      setIndex(next);
+      onIndexChange?.(next);
+    },
+    [onIndexChange],
+  );
+
   const close = useCallback(() => {
     setIndex(null);
     setItem(null);
     onIndexChange?.(null);
   }, [onIndexChange]);
 
-  return { index, item, openAtIndex, openItem, close };
+  return { index, item, openAtIndex, openItem, placeAtIndex, close };
 }

@@ -57,6 +57,16 @@ export function rowIndexForMonth(rows: GalleryRow[], monthKey: string): number {
   );
 }
 
+/** Row that contains a global item index, or -1 when the index is outside the manifest. */
+export function rowIndexForItem(rows: GalleryRow[], index: number): number {
+  return rows.findIndex(
+    (row) =>
+      row.kind === "items" &&
+      index >= row.firstIndex &&
+      index < row.firstIndex + row.count,
+  );
+}
+
 /**
  * Page indices covering the rows in `[startRow, endRow]`. The gallery fetches
  * exactly these, so scrolling only ever requests what is actually on screen.

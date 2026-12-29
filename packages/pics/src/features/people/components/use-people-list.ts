@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { errorMessage } from "@/api";
 import type { Person } from "./people-types";
 import { listPeople } from "../api";
+import { shouldClearMissingPerson } from "../lib/people-list-state";
 
 interface UsePeopleListOptions {
   selectedId: number | null;
@@ -13,27 +15,37 @@ export function usePeopleList({
 }: UsePeopleListOptions) {
   const [people, setPeople] = useState<Person[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const fetchPeople = useCallback(async (options?: { silent?: boolean }) => {
     const silent = options?.silent === true;
     if (!silent) setLoading(true);
     try {
       setPeople((await listPeople()) as Person[]);
+      setError(null);
+    } catch (err) {
+      setError(errorMessage(err, "Failed to load people"));
     } finally {
       if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    fetchPeople();
+    void fetchPeople();
   }, [fetchPeople]);
 
   useEffect(() => {
-    if (loading || selectedId == null) return;
-    if (!people.some((person) => person.id === selectedId)) {
+    if (
+      shouldClearMissingPerson({
+        loading,
+        loadFailed: error != null,
+        selectedId,
+        people,
+      })
+    ) {
       setSelectedId(null);
     }
-  }, [loading, people, selectedId, setSelectedId]);
+  }, [loading, error, people, selectedId, setSelectedId]);
 
   const selectedPerson = useMemo(
     () => people.find((person) => person.id === selectedId) ?? null,
@@ -44,6 +56,7 @@ export function usePeopleList({
   return {
     people,
     loading,
+    error,
     selectedId,
     setSelectedId,
     selectedPerson,

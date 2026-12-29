@@ -12,6 +12,7 @@ import {
   type PeopleDirectoryEntry,
 } from "../../api";
 import { canDeleteDirectoryPerson } from "../directory-delete";
+import { directoryUpdatePayload } from "../../lib/directory-update";
 
 const DIRECTORY_KEY = ["admin", "directory"];
 
@@ -120,11 +121,10 @@ export function DirectoryTab() {
     setDirectorySaving(true);
     setDirectoryError(null);
     try {
-      await updateDirectoryPerson(directoryEditingPersonId, {
-        name,
-        email: email === "" ? undefined : email,
-        isAdmin: email === "" ? undefined : directoryEditIsAdmin,
-      });
+      await updateDirectoryPerson(
+        directoryEditingPersonId,
+        directoryUpdatePayload(name, email, directoryEditIsAdmin),
+      );
       cancelEditDirectoryPerson();
       await refreshDirectory();
     } catch (err) {

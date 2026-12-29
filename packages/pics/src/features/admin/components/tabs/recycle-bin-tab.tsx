@@ -15,6 +15,7 @@ import {
 } from "../../api";
 import { formatBytes } from "../../lib/format";
 import { RecycleBinDetailModal } from "../recycle-bin-detail-modal";
+import { invalidateGalleryQueries } from "@/features/media/lib/invalidate-gallery";
 
 const RECYCLE_KEY = ["admin", "recycleBin"];
 
@@ -48,6 +49,7 @@ export function RecycleBinTab() {
 
   const invalidate = async () => {
     await queryClient.invalidateQueries({ queryKey: RECYCLE_KEY });
+    invalidateGalleryQueries(queryClient);
   };
 
   const clearSelection = useCallback(() => {

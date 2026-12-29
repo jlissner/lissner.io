@@ -12,6 +12,7 @@ import {
   permanentlyDeleteMedia,
 } from "../../api";
 import { fileIssueCodeLabel, formatBytes } from "../../lib/format";
+import { invalidateGalleryQueries } from "@/features/media/lib/invalidate-gallery";
 
 const FILE_ISSUES_KEY = ["admin", "fileIssues"];
 
@@ -67,6 +68,7 @@ export function FileIssuesTab() {
     try {
       await permanentlyDeleteMedia(mediaId);
       await invalidateFileIssues();
+      invalidateGalleryQueries(queryClient);
     } catch (err) {
       showToast(errorMessage(err, "Delete failed"));
     }

@@ -4,6 +4,10 @@ import {
   MEDIA_URL_QUERY_KEY,
   parseMediaIdFromSearchString,
 } from "../lib/media-viewer-url";
+import {
+  shouldOpenViewerFromUrl,
+  shouldSkipViewerUrlWrite,
+} from "../lib/media-viewer-url-sync-state";
 import type { MediaItem } from "../components/media-viewer/media-utils";
 
 function currentQueryString(): string {
@@ -46,7 +50,7 @@ export function useMediaViewerUrlSync({
   }, [viewing?.id]);
 
   useEffect(() => {
-    if (skipNextUrlWrite.current) {
+    if (shouldSkipViewerUrlWrite(skipNextUrlWrite.current)) {
       skipNextUrlWrite.current = false;
       return;
     }
@@ -70,7 +74,7 @@ export function useMediaViewerUrlSync({
     } else {
       window.history.replaceState({}, "", full);
     }
-  }, [viewing]);
+  }, [viewing?.id]);
 
   const syncFromUrl = useCallback(
     (clearWhenMissing: boolean) => {
@@ -79,16 +83,17 @@ export function useMediaViewerUrlSync({
         if (clearWhenMissing) onClear();
         return;
       }
+      if (!shouldOpenViewerFromUrl(urlId, viewingIdRef.current)) return;
       const found = items.find((i) => i.id === urlId);
       if (found) {
         skipNextUrlWrite.current = true;
         onOpenItem(found);
         return;
       }
-      if (viewingIdRef.current === urlId) return;
       void getMediaDetails(urlId)
         .then((details) => {
           if (mediaIdFromWindowLocation() !== urlId) return;
+          if (!shouldOpenViewerFromUrl(urlId, viewingIdRef.current)) return;
           skipNextUrlWrite.current = true;
           onOpenItem(details);
         })

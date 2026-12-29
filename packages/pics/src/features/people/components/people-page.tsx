@@ -1,4 +1,6 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useRef } from "react";
+import { peopleQueryKey } from "../lib/people-query-key";
 import { deleteMediaById } from "@/features/media/api";
 import { PeopleSidebar } from "./people-sidebar";
 import { PeopleDetail } from "./people-detail";
@@ -21,10 +23,12 @@ interface PeoplePageProps {
 export function PeoplePage({ onUpdate, onViewAllPhotos }: PeoplePageProps) {
   const menuRef = useRef<HTMLDivElement>(null);
   const isMobile = useIsMobile();
+  const queryClient = useQueryClient();
   const {
     people,
     fetchPeople,
     loading,
+    error,
     peopleSearch,
     setPeopleSearch,
     selectedId,
@@ -38,6 +42,7 @@ export function PeoplePage({ onUpdate, onViewAllPhotos }: PeoplePageProps) {
     previewLoadingMore,
     previewExhausted,
     loadMorePreview,
+    reloadPreview,
     viewingMedia,
     setViewingMedia,
     setPreviewMedia,
@@ -60,10 +65,14 @@ export function PeoplePage({ onUpdate, onViewAllPhotos }: PeoplePageProps) {
     setAddModalOpen,
   } = usePeoplePage(onUpdate);
 
-  const onBatchComplete = useCallback(() => {
+  const refreshPeoplePage = useCallback(() => {
     void fetchPeople({ silent: true });
+    void queryClient.invalidateQueries({ queryKey: peopleQueryKey });
+    void reloadPreview();
     onUpdate?.();
-  }, [fetchPeople, onUpdate]);
+  }, [fetchPeople, onUpdate, queryClient, reloadPreview]);
+
+  const onBatchComplete = refreshPeoplePage;
 
   const {
     busy: matchFacesBusy,
@@ -80,9 +89,9 @@ export function PeoplePage({ onUpdate, onViewAllPhotos }: PeoplePageProps) {
       await deleteMediaById(id);
       setPreviewMedia((prev) => prev.filter((m) => m.id !== id));
       setViewingMedia(null);
-      onUpdate?.();
+      refreshPeoplePage();
     },
-    [onUpdate, setPreviewMedia, setViewingMedia],
+    [refreshPeoplePage, setPreviewMedia, setViewingMedia],
   );
 
   const handleSelectPerson = useCallback(
@@ -104,6 +113,10 @@ export function PeoplePage({ onUpdate, onViewAllPhotos }: PeoplePageProps) {
 
   if (loading) {
     return <div className="u-p-6 u-text-muted u-text-sm">Loading people…</div>;
+  }
+
+  if (error) {
+    return <div className="u-p-6 u-text-sm">{error}</div>;
   }
 
   const showList = !isMobile || !selectedId;
@@ -193,7 +206,7 @@ export function PeoplePage({ onUpdate, onViewAllPhotos }: PeoplePageProps) {
             if (entry) setViewingMedia(entry);
           }}
           onClose={() => setViewingMedia(null)}
-          onUpdate={onUpdate}
+          onUpdate={refreshPeoplePage}
           onDelete={handleDeleteMedia}
         />
       )}
@@ -203,10 +216,7 @@ export function PeoplePage({ onUpdate, onViewAllPhotos }: PeoplePageProps) {
           descriptorsMissingCount={descriptorsMissingCount}
           namedPeople={people}
           onClose={() => setMatchFacesOpen(false)}
-          onMerged={() => {
-            void fetchPeople({ silent: true });
-            onUpdate?.();
-          }}
+          onMerged={refreshPeoplePage}
         />
       )}
     </div>

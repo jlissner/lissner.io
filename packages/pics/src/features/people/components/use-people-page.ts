@@ -67,6 +67,7 @@ export function usePeoplePage(onUpdate?: () => void) {
     people: listState.people,
     fetchPeople: listState.fetchPeople,
     loading: listState.loading,
+    error: listState.error,
     peopleSearch: peopleUrl.q ?? "",
     setPeopleSearch: (value: string) =>
       peopleUrl.setQ(value === "" ? null : value),
@@ -78,6 +79,7 @@ export function usePeoplePage(onUpdate?: () => void) {
     previewLoadingMore: previewState.previewLoadingMore,
     previewExhausted: previewState.previewExhausted,
     loadMorePreview: previewState.loadMorePreview,
+    reloadPreview: previewState.reloadPreview,
     viewingMedia: uiState.viewingMedia,
     setViewingMedia: uiState.setViewingMedia,
     menuOpen: uiState.menuOpen,

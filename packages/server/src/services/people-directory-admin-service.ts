@@ -167,10 +167,24 @@ export async function updateDirectoryPerson(input: {
   const existing = await getDirectoryRowByPersonId(input.personId);
   if (existing == null) return fail(404, "Person not found");
 
+  if (input.email === "" && existing.isIdentity) {
+    return fail(400, "Cannot clear email for a person who has signed in");
+  }
+
   await mediaDb.setPersonName(input.personId, input.name.trim());
 
+  if (input.email === "") {
+    await authDb.deleteWhitelistByPersonId(input.personId);
+    const revoked = await getDirectoryRowByPersonId(input.personId);
+    if (revoked == null)
+      return fail(500, "Failed to load updated directory row");
+    return ok(revoked);
+  }
+
   const normalizedEmail =
-    input.email == null ? null : normalizeAndValidateEmail(input.email);
+    input.email == null || input.email === ""
+      ? null
+      : normalizeAndValidateEmail(input.email);
   const currentEmailNormalized =
     existing.email == null ? null : existing.email.trim().toLowerCase();
 

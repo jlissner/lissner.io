@@ -1,12 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { getGalleryTimelineDays } from "../api";
 import { galleryScopeKey, type GalleryScope } from "../lib/gallery-scope";
+import { galleryTimelineRootKey } from "../lib/gallery-query-keys";
 
-const TIMELINE_QUERY_ROOT = ["media", "timeline-days"] as const;
-
-/** Every manifest query, for invalidation after a mutation changes day counts. */
-export const galleryTimelineRootKey = (): readonly unknown[] =>
-  TIMELINE_QUERY_ROOT;
+const TIMELINE_QUERY_ROOT = galleryTimelineRootKey();
 
 /**
  * Day counts for the entire result set. This is what makes the gallery's scroll

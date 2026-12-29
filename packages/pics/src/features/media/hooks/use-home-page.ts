@@ -3,12 +3,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { errorMessage } from "@/api";
 import { useActivity } from "@/components/activity/activity-provider";
 import { galleryScopeFromUrl } from "../lib/gallery-scope";
-import { galleryPagesRootKey } from "./use-gallery-pages";
+import { invalidateGalleryQueries } from "../lib/invalidate-gallery";
 import { useGalleryViewer } from "./use-gallery-viewer";
-import { galleryTimelineRootKey } from "./use-gallery-timeline";
 import { useGalleryUrlState } from "./use-gallery-url";
 import { useMediaBulkActions } from "./use-media-bulk-actions";
 import { useMediaSelection } from "./use-media-selection";
+import { useLocateViewerIndex } from "./use-locate-viewer-index";
 import { useMediaViewerUrlSync } from "./use-media-viewer-url-sync";
 import { useVirtualGallery } from "./use-virtual-gallery";
 
@@ -24,8 +24,7 @@ export function useHomePage() {
   const [viewingIndex, setViewingIndex] = useState<number | null>(null);
 
   const invalidateGallery = useCallback(() => {
-    void queryClient.invalidateQueries({ queryKey: galleryTimelineRootKey() });
-    void queryClient.invalidateQueries({ queryKey: galleryPagesRootKey() });
+    invalidateGalleryQueries(queryClient);
   }, [queryClient]);
 
   const gallery = useVirtualGallery({
@@ -45,6 +44,16 @@ export function useHomePage() {
     onOpenItem: viewer.openItem,
     onClear: viewer.close,
     items: gallery.loadedItems,
+  });
+
+  useLocateViewerIndex({
+    item: viewer.item,
+    index: viewer.index,
+    scope,
+    days: gallery.days,
+    sortBy: galleryUrl.sortBy,
+    onPlace: viewer.placeAtIndex,
+    onScrollToIndex: gallery.jumpToIndex,
   });
 
   const mediaSelection = useMediaSelection();

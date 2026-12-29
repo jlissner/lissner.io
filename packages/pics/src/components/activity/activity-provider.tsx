@@ -7,6 +7,10 @@ import {
 } from "react";
 import { apiFetch, prependWebSocketUrl } from "@/api";
 import { ActivitySnapshot } from "@lissner/shared";
+import {
+  shouldReconnectOnClose,
+  shouldReplaceActivitySocket,
+} from "./activity-socket";
 
 const ActivityContext = createContext<ActivitySnapshot | null>(null);
 
@@ -77,12 +81,13 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
       if (cancelled.value) return;
       clearReconnect();
 
+      const previous = wsRef.current;
+      wsRef.current = null;
       try {
-        wsRef.current?.close();
+        previous?.close();
       } catch {
         /* ignore */
       }
-      wsRef.current = null;
 
       const url = prependWebSocketUrl("/activity");
       const socket = new WebSocket(url);
@@ -108,12 +113,11 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
       };
 
       socket.onclose = () => {
-        if (wsRef.current === socket) {
-          wsRef.current = null;
+        if (!shouldReconnectOnClose(wsRef.current, socket, cancelled.value)) {
+          return;
         }
-        if (!cancelled.value) {
-          scheduleReconnect();
-        }
+        wsRef.current = null;
+        scheduleReconnect();
       };
     };
 
@@ -136,7 +140,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
       if (document.visibilityState !== "visible" || cancelled.value) return;
       void fetchSnapshot();
       const ws = wsRef.current;
-      if (!ws || ws.readyState !== WebSocket.OPEN) {
+      if (shouldReplaceActivitySocket(ws?.readyState ?? null)) {
         backoffMs = 1500;
         connect();
       }

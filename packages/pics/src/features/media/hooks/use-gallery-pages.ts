@@ -3,14 +3,12 @@ import { useCallback, useMemo } from "react";
 import { getGalleryPage } from "../api";
 import { galleryScopeKey, type GalleryScope } from "../lib/gallery-scope";
 import { pageIndexForItem } from "../lib/gallery-grid";
+import { galleryPagesRootKey } from "../lib/gallery-query-keys";
 import type { MediaItem } from "../components/media-viewer/media-utils";
 
 export const GALLERY_PAGE_SIZE = 50;
 
-const PAGE_QUERY_ROOT = ["media", "page"] as const;
-
-/** Every page query, for invalidation after a mutation. */
-export const galleryPagesRootKey = (): readonly unknown[] => PAGE_QUERY_ROOT;
+const PAGE_QUERY_ROOT = galleryPagesRootKey();
 
 /** The page carries its own index so results need no positional bookkeeping. */
 interface GalleryPageSlice {

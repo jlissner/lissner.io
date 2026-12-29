@@ -48,12 +48,16 @@ export const peopleDirectoryCreateBodySchema = z.object({
 export const peopleDirectoryUpdateBodySchema = z.object({
   name: z.string().trim().min(1, "Name required"),
   email: z
-    .preprocess((value) => {
-      if (value == null || value === "") return undefined;
-      return value;
-    }, z.string().trim().min(1).optional())
+    .preprocess(
+      (value) => {
+        if (value == null) return undefined;
+        if (value === "") return "";
+        return value;
+      },
+      z.union([z.literal(""), z.string().trim().min(1)]).optional(),
+    )
     .optional(),
-  isAdmin: z.boolean().optional().default(false),
+  isAdmin: z.boolean().optional(),
 });
 
 export const dbRestoreBodySchema = z.object({
