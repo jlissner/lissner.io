@@ -23,3 +23,14 @@ Feature: Admin tools beyond duplicate detection
     Given data explorer is available
     When I list tables and open rows for a table
     Then I can inspect schema-aligned data subject to admin permissions
+
+  # Bug: Postgres integer columns were edited as text
+  Scenario: Data explorer treats integer columns as numbers
+    Given data explorer is available
+    When I edit an integer column
+    Then the value is written as a number
+
+  # Bug: placeholder cleanup deleted people with no confirm
+  Scenario: Placeholder cleanup asks for confirmation
+    When I choose delete untagged placeholders
+    Then I must confirm before any placeholder people are deleted

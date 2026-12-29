@@ -11,7 +11,7 @@ import type {
   AdminThumbnailRepairRequest,
   AdminThumbnailRepairResponse,
 } from "@lissner/shared";
-import { apiFetch, apiJson } from "@/api";
+import { apiJson } from "@/api";
 
 export interface PeopleDirectoryEntry {
   personId: number;
@@ -200,10 +200,7 @@ export function restoreRecycleBinItem(mediaId: string): Promise<{ ok: true }> {
 }
 
 export async function permanentlyDeleteMedia(mediaId: string): Promise<void> {
-  const res = await apiFetch(`/admin/recycle/${mediaId}`, { method: "DELETE" });
-  if (!res.ok) {
-    throw new Error(`Permanent delete failed (${res.status})`);
-  }
+  await apiJson(`/admin/recycle/${mediaId}`, { method: "DELETE" });
 }
 
 export function bulkPermanentlyDeleteMedia(

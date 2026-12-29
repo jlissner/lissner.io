@@ -1,14 +1,10 @@
 import type { FaceBox } from "../../lib/media-viewer-types";
-import { useState } from "react";
 import {
   assignBarPosition,
   type ViewerImageLayout,
 } from "./viewer-image-layout";
-import {
-  PersonSelect,
-  type PersonSelectValue,
-} from "@/features/people/components/PersonSelect";
-import { useCreatePerson } from "@/features/people/hooks/use-create-person";
+import { PersonSelect } from "@/features/people/components/PersonSelect";
+import { useCreatePersonThenAssign } from "@/features/people/hooks/use-create-person-then-assign";
 
 interface InlineAssignBarProps {
   box: FaceBox;
@@ -25,30 +21,11 @@ export function InlineAssignBar({
   onAssign,
   onCancel,
 }: InlineAssignBarProps) {
-  const createPerson = useCreatePerson();
-  const [creating, setCreating] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { creating, error, handleChange } = useCreatePersonThenAssign(onAssign);
   const { left: barLeft, top: barTop } = assignBarPosition(box, layout, {
     width: window.innerWidth,
     height: window.innerHeight,
   });
-
-  const handleChange = async (value: PersonSelectValue) => {
-    if (typeof value === "number") {
-      onAssign(value);
-      return;
-    }
-    setCreating(true);
-    setError(null);
-    try {
-      const result = await createPerson(value.createName);
-      onAssign(result.id);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create person");
-    } finally {
-      setCreating(false);
-    }
-  };
 
   return (
     <div

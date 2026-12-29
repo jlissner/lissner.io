@@ -7,13 +7,7 @@ import {
 } from "@/components/ui/modal";
 import { formatLocalDateTimeMediumShort } from "@/lib/local-datetime.js";
 import { ActivitySnapshot } from "@lissner/shared";
-
-function formatElapsed(seconds: number | null): string {
-  if (seconds == null || seconds < 0) return "—";
-  const m = Math.floor(seconds / 60);
-  const s = seconds % 60;
-  return `${m}:${String(s).padStart(2, "0")}`;
-}
+import { formatElapsed } from "./format-elapsed";
 
 function humanizeSyncPhase(phase: string): string {
   const map: Record<string, string> = {
@@ -87,7 +81,7 @@ export function ActivityDetailModal({
                 </>
               )}
               <dt>Elapsed</dt>
-              <dd>{formatElapsed(idx.elapsedSeconds)}</dd>
+              <dd>{formatElapsed(idx.elapsedSeconds) ?? "—"}</dd>
               {idx.jobId && (
                 <>
                   <dt>Job ID</dt>
@@ -143,7 +137,7 @@ export function ActivityDetailModal({
                 </>
               )}
               <dt>Elapsed</dt>
-              <dd>{formatElapsed(fm.elapsedSeconds)}</dd>
+              <dd>{formatElapsed(fm.elapsedSeconds) ?? "—"}</dd>
               {fm.jobId && (
                 <>
                   <dt>Job ID</dt>

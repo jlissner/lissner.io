@@ -52,7 +52,9 @@ function DayHeaderRow({
     return item ? [item] : [];
   });
   const selectedCount = dayItems.filter((item) => selected.has(item.id)).length;
-  const allSelected = dayItems.length > 0 && selectedCount === dayItems.length;
+  const dayFullyLoaded = dayItems.length === row.count;
+  const allSelected =
+    dayFullyLoaded && dayItems.length > 0 && selectedCount === dayItems.length;
   const someSelected = selectedCount > 0;
 
   return (

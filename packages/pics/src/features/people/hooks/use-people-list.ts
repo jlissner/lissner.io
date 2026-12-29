@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo } from "react";
 import { errorMessage } from "@/api";
-import type { Person } from "./people-types";
+import type { Person } from "../lib/people-types";
 import { listPeople } from "../api";
 import { shouldClearMissingPerson } from "../lib/people-list-state";
+import { peopleQueryKey } from "../lib/people-query-key";
 
 interface UsePeopleListOptions {
   selectedId: number | null;
@@ -13,26 +15,17 @@ export function usePeopleList({
   selectedId,
   setSelectedId,
 }: UsePeopleListOptions) {
-  const [people, setPeople] = useState<Person[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const fetchPeople = useCallback(async (options?: { silent?: boolean }) => {
-    const silent = options?.silent === true;
-    if (!silent) setLoading(true);
-    try {
-      setPeople((await listPeople()) as Person[]);
-      setError(null);
-    } catch (err) {
-      setError(errorMessage(err, "Failed to load people"));
-    } finally {
-      if (!silent) setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void fetchPeople();
-  }, [fetchPeople]);
+  const query = useQuery({
+    queryKey: peopleQueryKey,
+    queryFn: listPeople,
+    staleTime: 60_000,
+  });
+  const people = useMemo(() => (query.data ?? []) as Person[], [query.data]);
+  const loading = query.isLoading;
+  const error =
+    query.isError && query.data == null
+      ? errorMessage(query.error, "Failed to load people")
+      : null;
 
   useEffect(() => {
     if (
@@ -61,6 +54,5 @@ export function usePeopleList({
     setSelectedId,
     selectedPerson,
     selectedName,
-    fetchPeople,
   };
 }

@@ -3,7 +3,8 @@ import { useEffect, useMemo, useState, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { isPlaceholderPersonName } from "@lissner/shared";
-import type { Person } from "./people-types";
+import type { Person } from "../lib/people-types";
+import { visiblePeopleCount } from "../lib/sidebar-visible";
 
 const PAGE_SIZE = 20;
 
@@ -60,7 +61,7 @@ function PersonAvatar({ person }: { person: Person }) {
     );
   }
 
-  const isPlaceholder = person.name.startsWith("Person ");
+  const isPlaceholder = isPlaceholderPersonName(person.name);
   return (
     <div
       className={`person-row__avatar ${!isPlaceholder ? "person-row__avatar--initial" : ""}`}
@@ -111,11 +112,15 @@ export function PeopleSidebar({
     return sorted.filter((p) => p.name.toLowerCase().includes(q));
   }, [sorted, search]);
 
-  const visible = useMemo(
-    () => filtered.slice(0, visibleCount),
-    [filtered, visibleCount],
+  const selectedIndex = filtered.findIndex(
+    (person) => person.id === selectedId,
   );
-  const hasMore = filtered.length > visibleCount;
+  const shownCount = visiblePeopleCount(visibleCount, selectedIndex);
+  const visible = useMemo(
+    () => filtered.slice(0, shownCount),
+    [filtered, shownCount],
+  );
+  const hasMore = filtered.length > shownCount;
 
   const handleLoadMore = useCallback(() => {
     setVisibleCount((n) => n + PAGE_SIZE);
@@ -263,7 +268,7 @@ export function PeopleSidebar({
         {hasMore && (
           <div className="sidebar__load-more">
             <Button variant="ghost" size="sm" onClick={handleLoadMore}>
-              Show more ({filtered.length - visibleCount} remaining)
+              Show more ({filtered.length - shownCount} remaining)
             </Button>
           </div>
         )}

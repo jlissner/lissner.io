@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
 import { NavMenu, NavMenuItem } from "@/components/ui/nav-menu";
 import { GlobalActivityOverlay } from "@/components/activity/global-activity-overlay";
 import { UploadModal } from "@/features/media/components/upload-modal";
@@ -38,6 +39,7 @@ function buildPathWithSearch(path: string, search?: string): string {
 
 export function AuthenticatedApp() {
   const { user, logout } = useAuth();
+  const { showToast } = useToast();
   const queryClient = useQueryClient();
   const canLogOut = user != null;
   const [page, setPage] = useState<PageId>(() =>
@@ -107,6 +109,9 @@ export function AuthenticatedApp() {
   if (page === "admin" && user?.isAdmin) {
     mainPage = <AdminPage onSyncComplete={fetchItems} />;
   }
+  if (page === "admin" && user != null && !user.isAdmin) {
+    mainPage = <p className="u-pad">Admin access required.</p>;
+  }
 
   const userInitial = user?.email?.[0]?.toUpperCase() ?? "?";
 
@@ -144,7 +149,9 @@ export function AuthenticatedApp() {
                         className="header__logout"
                         onClick={() => {
                           setShowUserMenu(false);
-                          void logout();
+                          void logout().catch(() => {
+                            showToast("Could not log out");
+                          });
                         }}
                       >
                         Log out

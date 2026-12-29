@@ -3,6 +3,7 @@ import { AdminThumbnailRepairResponse } from "@lissner/shared";
 import { errorMessage } from "@/api";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useActivity } from "@/components/activity/activity-provider";
 import { triggerIndex } from "@/features/media/api";
 import {
@@ -13,6 +14,7 @@ import {
 
 export function MaintenanceTab() {
   const activity = useActivity();
+  const { confirm } = useConfirm();
   const [libraryReindexError, setLibraryReindexError] = useState<string | null>(
     null,
   );
@@ -60,6 +62,13 @@ export function MaintenanceTab() {
   };
 
   const handleCleanupPlaceholders = async () => {
+    const accepted = await confirm({
+      message: "Delete all untagged placeholder people? This cannot be undone.",
+      title: "Delete placeholders",
+      confirmLabel: "Delete",
+      variant: "danger",
+    });
+    if (!accepted) return;
     setCleanupRunning(true);
     setCleanupError(null);
     setCleanupResult(null);

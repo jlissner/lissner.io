@@ -39,6 +39,11 @@ Feature: Unified people directory (accounts + tagging identities)
     Then that person is removed from the directory
     And that person can no longer receive a login link
 
+  # Bug: directory copy said identity people cannot be deleted
+  Scenario: Directory copy matches identity delete behavior
+    When I open the admin people directory
+    Then the directory does not claim that identity people cannot be deleted
+
   Scenario: Delete a person with tagged media removes their tags
     Given a person exists in the directory and has media tagged to them
     When I delete that person

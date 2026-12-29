@@ -61,13 +61,27 @@ export function useHomePage() {
     invalidateGallery,
     resolveItems: gallery.resolveItems,
     selected: mediaSelection.selected,
+    setSelected: mediaSelection.setSelected,
     clearSelection: mediaSelection.clearSelection,
     setToolbarError,
   });
 
   const prevActivityBusy = useRef(false);
   const indexPolling = activity?.index.inProgress ?? false;
-  const hasUnindexed = gallery.loadedItems.some((item) => !item.indexed);
+  const hasUnindexed = gallery.total > 0;
+  const galleryError = gallery.error
+    ? errorMessage(
+        gallery.error,
+        isSearchMode ? "Search failed" : "Load failed",
+      )
+    : null;
+  const clearSelection = mediaSelection.clearSelection;
+
+  useEffect(() => {
+    clearSelection();
+    const el = scrollContainerRef.current;
+    if (el) el.scrollTop = 0;
+  }, [galleryUrl.q, galleryUrl.sortBy, galleryUrl.personId, clearSelection]);
 
   useEffect(() => {
     if (!activity) {
@@ -78,17 +92,6 @@ export function useHomePage() {
     if (prevActivityBusy.current && !busy) invalidateGallery();
     prevActivityBusy.current = busy;
   }, [activity, invalidateGallery]);
-
-  useEffect(() => {
-    if (gallery.error) {
-      setToolbarError(
-        errorMessage(
-          gallery.error,
-          isSearchMode ? "Search failed" : "Load failed",
-        ),
-      );
-    }
-  }, [gallery.error, isSearchMode]);
 
   const handleGalleryUpdate = useCallback(() => {
     invalidateGallery();
@@ -111,14 +114,16 @@ export function useHomePage() {
     searching: isSearchMode && gallery.loading,
     sortBy: galleryUrl.sortBy,
     setSortBy: galleryUrl.setSortBy,
-    toolbarError,
+    personId: galleryUrl.personId,
+    setPersonId: galleryUrl.setPersonId,
+    toolbarError: toolbarError ?? galleryError,
     handleIndex: bulkActions.handleIndex,
     indexPolling,
     hasUnindexed,
     selected: mediaSelection.selected,
     setSelected: mediaSelection.setSelected,
     selectionMode: mediaSelection.selectionMode,
-    clearSelection: mediaSelection.clearSelection,
+    clearSelection,
     toggleSelect: mediaSelection.toggleSelect,
     handleCheckboxToggle: mediaSelection.handleCheckboxToggle,
     toggleSelectAllForDay: mediaSelection.toggleSelectAllForDay,

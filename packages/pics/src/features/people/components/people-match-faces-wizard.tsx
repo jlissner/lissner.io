@@ -21,7 +21,7 @@ import {
   removeTagFromMedia,
   updatePerson,
 } from "../api";
-import { Person } from "./people-types";
+import type { Person } from "../lib/people-types";
 import { shouldConfirmPersonDelete } from "./person-delete-confirm";
 import { PersonSelect, type PersonSelectValue } from "./PersonSelect";
 import { FaceMatchReviewItem, isPlaceholderPersonName } from "@lissner/shared";
@@ -556,6 +556,15 @@ export function PeopleMatchFacesWizard({
   const handleMergeOther = useCallback(
     async (target: number) => {
       if (!current) return;
+      const targetName =
+        namedPeople.find((person) => person.id === target)?.name ??
+        "that person";
+      const accepted = await confirm({
+        message: `Merge “${current.placeholderName}” into ${targetName}?`,
+        title: "Merge people",
+        confirmLabel: "Merge",
+      });
+      if (!accepted) return;
       setBusy(true);
       try {
         await mergePeople(current.placeholderPersonId, target);
@@ -566,7 +575,7 @@ export function PeopleMatchFacesWizard({
         setBusy(false);
       }
     },
-    [current, popQueue, showToast],
+    [confirm, current, namedPeople, popQueue, showToast],
   );
 
   const handleRename = useCallback(
@@ -732,7 +741,7 @@ export function PeopleMatchFacesWizard({
         popQueue();
         return;
       }
-      setSelectedMediaId(remaining[0]?.id ?? null);
+      setSelectedMediaId((previewId) => nextPreviewId(remaining, previewId));
     } catch (err) {
       showToast(
         errorMessage(

@@ -1,11 +1,7 @@
 import type { TaggedFace } from "../../lib/media-viewer-types";
-import { useState } from "react";
 import { ModalPanel } from "@/components/ui/modal";
-import {
-  PersonSelect,
-  type PersonSelectValue,
-} from "@/features/people/components/PersonSelect";
-import { useCreatePerson } from "@/features/people/hooks/use-create-person";
+import { PersonSelect } from "@/features/people/components/PersonSelect";
+import { useCreatePersonThenAssign } from "@/features/people/hooks/use-create-person-then-assign";
 
 interface MediaViewerReassignModalProps {
   reassigningFace: TaggedFace;
@@ -20,28 +16,10 @@ export function MediaViewerReassignModal({
   onReassign,
   onCancel,
 }: MediaViewerReassignModalProps) {
-  const createPerson = useCreatePerson();
-  const [creating, setCreating] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { creating, error, handleChange } =
+    useCreatePersonThenAssign(onReassign);
 
   const otherPeople = people.filter((p) => p.id !== reassigningFace.personId);
-
-  const handleChange = async (value: PersonSelectValue) => {
-    if (typeof value === "number") {
-      onReassign(value);
-      return;
-    }
-    setCreating(true);
-    setError(null);
-    try {
-      const result = await createPerson(value.createName);
-      onReassign(result.id);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create person");
-    } finally {
-      setCreating(false);
-    }
-  };
 
   return (
     <div

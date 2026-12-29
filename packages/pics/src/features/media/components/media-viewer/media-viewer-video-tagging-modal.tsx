@@ -7,6 +7,7 @@ import {
   type PersonSelectValue,
 } from "@/features/people/components/PersonSelect";
 import { useCreatePerson } from "@/features/people/hooks/use-create-person";
+import { resolvePersonSelectId } from "@/features/people/lib/resolve-person-select";
 import { addPersonToMedia, removePersonFromMedia } from "@/features/media/api";
 import { useMediaDetailsQuery } from "@/features/media/hooks/use-media-viewer-queries";
 
@@ -33,10 +34,8 @@ async function personIdFromSelectValue(
   createPerson: (name: string) => Promise<{ id: number }>,
   setSaving: (saving: boolean) => void,
 ): Promise<number> {
-  if (typeof value === "number") return value;
-  setSaving(true);
-  const result = await createPerson(value.createName);
-  return result.id;
+  if (typeof value !== "number") setSaving(true);
+  return resolvePersonSelectId(value, createPerson);
 }
 
 export function MediaViewerVideoTaggingModal({
@@ -50,7 +49,7 @@ export function MediaViewerVideoTaggingModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const taggedPeople = detailsQuery.data?.people ?? [];
-  const loading = detailsQuery.isFetching || saving;
+  const loading = detailsQuery.isLoading || saving;
   const loadError = detailsQuery.isError
     ? "Could not load tagged people"
     : null;

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Person } from "./people-types";
+import type { Person } from "../lib/people-types";
 import type { PersonMediaItem } from "./use-people-preview";
 
 export function usePeopleUiState() {

@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useAuth } from "@/features/auth/hooks/use-auth";
-import { usePeopleUrl } from "../hooks/use-people-url";
+import { usePeopleUrl } from "./use-people-url";
 import { usePeopleList } from "./use-people-list";
 import { usePeopleMutations } from "./use-people-mutations";
 import { usePeoplePreview } from "./use-people-preview";
@@ -28,7 +28,6 @@ export function usePeoplePage(onUpdate?: () => void) {
   const mutations = usePeopleMutations({
     selectedId: listState.selectedId,
     isAdmin: user?.isAdmin ?? false,
-    fetchPeople: listState.fetchPeople,
     onUpdate,
     setSelectedId: listState.setSelectedId,
     setPreviewMedia: previewState.setPreviewMedia,
@@ -65,7 +64,6 @@ export function usePeoplePage(onUpdate?: () => void) {
 
   return {
     people: listState.people,
-    fetchPeople: listState.fetchPeople,
     loading: listState.loading,
     error: listState.error,
     peopleSearch: peopleUrl.q ?? "",

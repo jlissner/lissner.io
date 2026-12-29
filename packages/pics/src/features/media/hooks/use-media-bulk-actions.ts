@@ -14,14 +14,21 @@ interface UseMediaBulkActionsOptions {
   invalidateGallery: () => void;
   resolveItems: (ids: string[]) => MediaItem[];
   selected: Set<string>;
+  setSelected: Dispatch<SetStateAction<Set<string>>>;
   clearSelection: () => void;
   setToolbarError: Dispatch<SetStateAction<string | null>>;
 }
+
+const failedIdsFromSettled = (
+  ids: string[],
+  results: PromiseSettledResult<unknown>[],
+): string[] => ids.filter((_, index) => results[index]?.status === "rejected");
 
 export function useMediaBulkActions({
   invalidateGallery,
   resolveItems,
   selected,
+  setSelected,
   clearSelection,
   setToolbarError,
 }: UseMediaBulkActionsOptions) {
@@ -39,22 +46,25 @@ export function useMediaBulkActions({
   );
 
   const handleBulkDelete = useCallback(
-    async (ids: string[]) => {
-      for (const id of ids) {
-        await deleteMediaById(id);
-      }
+    async (ids: string[]): Promise<string[]> => {
+      const results = await Promise.allSettled(
+        ids.map((id) => deleteMediaById(id)),
+      );
       invalidateGallery();
+      return failedIdsFromSettled(ids, results);
     },
     [invalidateGallery],
   );
 
   const handleBulkIndex = useCallback(
-    async (ids: string[]) => {
+    async (ids: string[]): Promise<boolean> => {
       setToolbarError(null);
       try {
         await runBulkIndex(ids);
+        return true;
       } catch (err) {
         setToolbarError(errorMessage(err, "Index failed"));
+        return false;
       }
     },
     [setToolbarError],
@@ -75,11 +85,16 @@ export function useMediaBulkActions({
   );
 
   const handleBulkDownload = useCallback(() => {
-    const files = resolveItems(Array.from(selected)).map((item) => ({
-      mediaId: item.id,
-      filename: item.originalName,
-    }));
-    downloadMediaFiles(files);
+    const ids = Array.from(selected);
+    const resolved = new Map(
+      resolveItems(ids).map((item) => [item.id, item.originalName]),
+    );
+    downloadMediaFiles(
+      ids.map((id) => ({
+        mediaId: id,
+        filename: resolved.get(id) ?? id,
+      })),
+    );
   }, [selected, resolveItems]);
 
   const handleBulkDeleteWrapped = useCallback(async () => {
@@ -94,20 +109,36 @@ export function useMediaBulkActions({
     if (!accepted) return;
     setBulkAction("deleting");
     try {
-      await handleBulkDelete(ids);
-      clearSelection();
+      const failedIds = await handleBulkDelete(ids);
+      if (failedIds.length === 0) {
+        clearSelection();
+        return;
+      }
+      setSelected(new Set(failedIds));
+      setToolbarError(
+        `Moved ${ids.length - failedIds.length}; ${failedIds.length} failed`,
+      );
+    } catch (err) {
+      setToolbarError(errorMessage(err, "Bulk delete failed"));
     } finally {
       setBulkAction("idle");
     }
-  }, [confirm, selected, handleBulkDelete, clearSelection]);
+  }, [
+    confirm,
+    selected,
+    handleBulkDelete,
+    clearSelection,
+    setSelected,
+    setToolbarError,
+  ]);
 
   const handleBulkIndexWrapped = useCallback(async () => {
     const ids = Array.from(selected);
     if (!ids.length) return;
     setBulkAction("indexing");
     try {
-      await handleBulkIndex(ids);
-      clearSelection();
+      const ok = await handleBulkIndex(ids);
+      if (ok) clearSelection();
     } finally {
       setBulkAction("idle");
     }

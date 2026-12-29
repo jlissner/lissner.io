@@ -13,6 +13,12 @@ Feature: Admin media recycle bin
     Then I see that soft-deleted media listed
 
   @ui @admin
+  Scenario: Admin can browse recycle bin items past the first page
+    Given more than 200 media items have been moved to the recycle bin
+    When I open the Admin recycle bin
+    Then I can reach every soft-deleted item
+
+  @ui @admin
   Scenario: Admin restores media from the recycle bin
     Given a soft-deleted media item appears in the recycle bin
     When I restore that item

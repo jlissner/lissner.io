@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { peopleQueryKey } from "../lib/people-query-key";
 import { deleteMediaById } from "@/features/media/api";
 import { PeopleSidebar } from "./people-sidebar";
@@ -10,7 +10,7 @@ import { PeopleAddModal } from "./people-add-modal";
 import { PeopleMatchFacesWizard } from "./people-match-faces-wizard";
 import { isImage } from "@/features/media/components/media-viewer/media-utils";
 import { MediaViewer } from "@/features/media/components/media-viewer";
-import { usePeoplePage } from "./use-people-page";
+import { usePeoplePage } from "../hooks/use-people-page";
 import { isPlaceholderPersonName } from "@lissner/shared";
 import { useFaceMatchBatch } from "../hooks/use-face-match-batch";
 import { useIsMobile } from "@/hooks/use-is-mobile";
@@ -24,9 +24,11 @@ export function PeoplePage({ onUpdate, onViewAllPhotos }: PeoplePageProps) {
   const menuRef = useRef<HTMLDivElement>(null);
   const isMobile = useIsMobile();
   const queryClient = useQueryClient();
+  const [pendingViewerIndex, setPendingViewerIndex] = useState<number | null>(
+    null,
+  );
   const {
     people,
-    fetchPeople,
     loading,
     error,
     peopleSearch,
@@ -66,11 +68,10 @@ export function PeoplePage({ onUpdate, onViewAllPhotos }: PeoplePageProps) {
   } = usePeoplePage(onUpdate);
 
   const refreshPeoplePage = useCallback(() => {
-    void fetchPeople({ silent: true });
     void queryClient.invalidateQueries({ queryKey: peopleQueryKey });
     void reloadPreview();
     onUpdate?.();
-  }, [fetchPeople, onUpdate, queryClient, reloadPreview]);
+  }, [onUpdate, queryClient, reloadPreview]);
 
   const onBatchComplete = refreshPeoplePage;
 
@@ -110,6 +111,17 @@ export function PeoplePage({ onUpdate, onViewAllPhotos }: PeoplePageProps) {
   const photoCount =
     selectedPerson?.photoCount ??
     previewMedia.filter((m) => isImage(m.mimeType, m.originalName)).length;
+  const viewerTotalCount = previewExhausted
+    ? previewMedia.length
+    : Math.max(previewMedia.length + 1, photoCount);
+
+  useEffect(() => {
+    if (pendingViewerIndex == null) return;
+    const entry = previewMedia[pendingViewerIndex];
+    if (!entry) return;
+    setViewingMedia(entry);
+    setPendingViewerIndex(null);
+  }, [pendingViewerIndex, previewMedia, setViewingMedia]);
 
   if (loading) {
     return <div className="u-p-6 u-text-muted u-text-sm">Loading people…</div>;
@@ -135,7 +147,7 @@ export function PeoplePage({ onUpdate, onViewAllPhotos }: PeoplePageProps) {
           onMenuToggle={setMenuOpen}
           onEdit={(p) => {
             setEditModal(p);
-            setEditDraft(p.name.startsWith("Person ") ? "" : p.name);
+            setEditDraft(isPlaceholderPersonName(p.name) ? "" : p.name);
           }}
           onMerge={setMergeModal}
           onDelete={(person) => void handleDeletePerson(person)}
@@ -200,10 +212,15 @@ export function PeoplePage({ onUpdate, onViewAllPhotos }: PeoplePageProps) {
         <MediaViewer
           item={viewingMedia}
           index={previewMedia.findIndex((m) => m.id === viewingMedia.id)}
-          totalCount={previewMedia.length}
+          totalCount={viewerTotalCount}
           onSelectIndex={(next) => {
             const entry = previewMedia[next];
-            if (entry) setViewingMedia(entry);
+            if (entry) {
+              setViewingMedia(entry);
+              return;
+            }
+            setPendingViewerIndex(next);
+            void loadMorePreview();
           }}
           onClose={() => setViewingMedia(null)}
           onUpdate={refreshPeoplePage}

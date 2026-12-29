@@ -9,7 +9,7 @@ import type {
   PersonSummary,
   UpdatePersonResponse,
 } from "@lissner/shared";
-import type { MergeSuggestion } from "./components/people-types";
+import type { MergeSuggestion } from "./lib/people-types";
 
 type ErrorBody = { error?: unknown };
 

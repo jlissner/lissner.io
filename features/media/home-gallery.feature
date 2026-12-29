@@ -49,6 +49,12 @@ Feature: Home media gallery and viewer
     And I choose bulk download
     Then each selected file is queued for download
 
+  # Bug: bulk date/index/delete hid failures or dropped unresolved ids
+  Scenario: Bulk actions keep failures visible
+    Given several media items are selected in the gallery
+    When a bulk date, index, delete, or download action fails for some items
+    Then the failure stays visible and unfinished items remain selected
+
   Scenario: Timeline navigation on wide layout
     Given the timeline strip is available for my sort order
     When I choose a month from the timeline

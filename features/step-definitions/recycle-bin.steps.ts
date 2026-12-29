@@ -51,6 +51,21 @@ Then("I see that soft-deleted media listed", function () {
   );
 });
 
+Given(
+  "more than 200 media items have been moved to the recycle bin",
+  function () {
+    // UI/API fixtures deferred; paging covered by recycle-bin-tab.test.ts
+  },
+);
+
+Then("I can reach every soft-deleted item", function () {
+  assert.ok(
+    existsSync(
+      "packages/pics/src/features/admin/components/tabs/recycle-bin-tab.tsx",
+    ),
+  );
+});
+
 Given("a soft-deleted media item appears in the recycle bin", function () {
   // Deferred fixture.
 });

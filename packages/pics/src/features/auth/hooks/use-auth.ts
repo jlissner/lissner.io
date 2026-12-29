@@ -14,14 +14,12 @@ export function useAuth() {
   const query = useQuery({
     queryKey: ["auth", "session"],
     queryFn: async () => {
-      try {
-        const meRes = await apiFetch("/auth/me");
-        const user = meRes.ok ? ((await meRes.json()) as AuthUser) : null;
-
-        return user;
-      } catch {
-        return null;
+      const meRes = await apiFetch("/auth/me");
+      if (meRes.status === 401) return null;
+      if (!meRes.ok) {
+        throw new Error("Failed to check session");
       }
+      return (await meRes.json()) as AuthUser;
     },
     retry: false,
   });
@@ -33,13 +31,14 @@ export function useAuth() {
   const logout = useCallback(async () => {
     const res = await apiFetch("/auth/logout", { method: "POST" });
     if (!res.ok) {
-      return;
+      throw new Error("Could not log out");
     }
     await queryClient.invalidateQueries({ queryKey: ["auth"] });
   }, [queryClient]);
 
   const user = query.data ?? null;
   const loading = query.isLoading;
+  const error = query.isError;
 
-  return { user, loading, logout, refresh };
+  return { user, loading, error, logout, refresh };
 }

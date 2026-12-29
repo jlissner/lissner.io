@@ -14,6 +14,8 @@ interface UseGalleryViewerOptions {
  *
  * `item` is held separately rather than derived, so stepping to an index whose
  * page is still in flight keeps the current image on screen instead of blanking.
+ * `requestedIndex` holds the next target until that page arrives, so a second
+ * Next cannot skip the unloaded item.
  */
 export function useGalleryViewer({
   getItemAtIndex,
@@ -22,12 +24,22 @@ export function useGalleryViewer({
 }: UseGalleryViewerOptions) {
   const [index, setIndex] = useState<number | null>(null);
   const [item, setItem] = useState<MediaItem | null>(null);
+  const [requestedIndex, setRequestedIndex] = useState<number | null>(null);
 
-  const pending = index == null ? undefined : getItemAtIndex(index);
+  const lookupIndex = requestedIndex ?? index;
+  const pending = lookupIndex == null ? undefined : getItemAtIndex(lookupIndex);
 
   useEffect(() => {
+    if (requestedIndex != null) {
+      const found = getItemAtIndex(requestedIndex);
+      if (!found) return;
+      setIndex(requestedIndex);
+      setItem(found);
+      setRequestedIndex(null);
+      return;
+    }
     if (pending && pending.id !== item?.id) setItem(pending);
-  }, [pending, item?.id]);
+  }, [pending, item?.id, requestedIndex, getItemAtIndex]);
 
   useEffect(() => {
     if (item == null || index != null) return;
@@ -39,10 +51,15 @@ export function useGalleryViewer({
 
   const openAtIndex = useCallback(
     (next: number) => {
-      setIndex(next);
       onIndexChange?.(next);
       const found = getItemAtIndex(next);
-      if (found) setItem(found);
+      if (found) {
+        setRequestedIndex(null);
+        setIndex(next);
+        setItem(found);
+        return;
+      }
+      setRequestedIndex(next);
     },
     [getItemAtIndex, onIndexChange],
   );
@@ -50,6 +67,7 @@ export function useGalleryViewer({
   /** Deep links know the item but not its position; place it when we can. */
   const openItem = useCallback(
     (next: MediaItem) => {
+      setRequestedIndex(null);
       setItem(next);
       const placed = findLoadedIndex(next.id);
       setIndex(placed);
@@ -60,6 +78,7 @@ export function useGalleryViewer({
 
   const placeAtIndex = useCallback(
     (next: number) => {
+      setRequestedIndex(null);
       setIndex(next);
       onIndexChange?.(next);
     },
@@ -67,6 +86,7 @@ export function useGalleryViewer({
   );
 
   const close = useCallback(() => {
+    setRequestedIndex(null);
     setIndex(null);
     setItem(null);
     onIndexChange?.(null);

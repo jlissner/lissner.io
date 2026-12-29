@@ -13,14 +13,14 @@ import {
   type DataExplorerColumn as Column,
   updateDataExplorerRow,
 } from "../api";
+import { isIntegerColumn } from "../lib/data-explorer-columns";
 
 function parseColumnValueForWrite(
   col: Column,
   raw: string | undefined,
 ): unknown {
   if (raw === undefined || raw === "") return undefined;
-  const isIntColumn = col.type.includes("INT");
-  if (!isIntColumn) return raw;
+  if (!isIntegerColumn(col.type)) return raw;
   const parsed = parseInt(raw, 10);
   return Number.isNaN(parsed) ? null : parsed;
 }
@@ -75,15 +75,20 @@ export function DataExplorer() {
       };
     },
     enabled: selectedTable != null,
+    placeholderData: (previousData, previousQuery) =>
+      previousQuery?.queryKey[2] === selectedTable ? previousData : undefined,
   });
   const schema = tableDataQuery.data?.schema ?? null;
   const count = tableDataQuery.data?.count ?? 0;
   const rows = tableDataQuery.data?.rows ?? [];
-  const loading = tableDataQuery.isFetching;
+  const loading = tableDataQuery.isLoading;
   const loadError = tableDataQuery.isError
     ? errorMessage(tableDataQuery.error, "Failed")
     : null;
-  const error = mutationError ?? loadError;
+  const tablesError = tablesQuery.isError
+    ? errorMessage(tablesQuery.error, "Failed to load tables")
+    : null;
+  const error = mutationError ?? loadError ?? tablesError;
 
   const invalidateTableData = useCallback(
     () =>
@@ -138,7 +143,7 @@ export function DataExplorer() {
         if (editingRow && col.name in editingRow) {
           const v = editingRow[col.name];
           data[col.name] =
-            col.type.includes("INT") && v !== "" ? parseInt(String(v), 10) : v;
+            isIntegerColumn(col.type) && v !== "" ? parseInt(String(v), 10) : v;
         }
       }
       try {
@@ -262,7 +267,7 @@ export function DataExplorer() {
                 <label key={col.name} className="data-explorer__field">
                   <span>{col.name}</span>
                   <input
-                    type={col.type.includes("INT") ? "number" : "text"}
+                    type={isIntegerColumn(col.type) ? "number" : "text"}
                     value={newRow[col.name] ?? ""}
                     onChange={(e) =>
                       setNewRow((prev) => ({
@@ -319,7 +324,9 @@ export function DataExplorer() {
                               ) : (
                                 <input
                                   type={
-                                    col.type.includes("INT") ? "number" : "text"
+                                    isIntegerColumn(col.type)
+                                      ? "number"
+                                      : "text"
                                   }
                                   value={String(editingRow[col.name] ?? "")}
                                   onChange={(e) =>

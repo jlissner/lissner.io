@@ -10,18 +10,22 @@ import {
 import { Text } from "@/components/ui/text";
 
 interface PeopleAddModalProps {
-  onAdd: (name: string) => void;
+  onAdd: (name: string) => void | Promise<void>;
   onClose: () => void;
 }
 
 export function PeopleAddModal({ onAdd, onClose }: PeopleAddModalProps) {
   const [name, setName] = useState("");
+  const [saving, setSaving] = useState(false);
 
   const handleSubmit = () => {
     const trimmed = name.trim();
-    if (!trimmed) return;
-    onAdd(trimmed);
-    onClose();
+    if (!trimmed || saving) return;
+    setSaving(true);
+    void Promise.resolve(onAdd(trimmed))
+      .then(() => onClose())
+      .catch(() => undefined)
+      .finally(() => setSaving(false));
   };
 
   return (
@@ -54,8 +58,8 @@ export function PeopleAddModal({ onAdd, onClose }: PeopleAddModalProps) {
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={handleSubmit} disabled={!name.trim()}>
-            Add
+          <Button onClick={handleSubmit} disabled={!name.trim() || saving}>
+            {saving ? "Adding…" : "Add"}
           </Button>
         </ModalActions>
       </ModalPanel>

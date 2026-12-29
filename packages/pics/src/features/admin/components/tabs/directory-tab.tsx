@@ -185,7 +185,7 @@ export function DirectoryTab() {
         <p className="admin-page__desc">
           Manage people in your family directory. People can exist without
           accounts; adding an email enables login invites. Identity people
-          (linked to a user) cannot be deleted.
+          (linked to a user) can be deleted; that also removes their login.
         </p>
         <form
           onSubmit={handleCreateDirectoryPerson}

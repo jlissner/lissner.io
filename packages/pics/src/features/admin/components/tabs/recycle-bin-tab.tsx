@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AdminRecycleBinItem } from "@lissner/shared";
 import { errorMessage, prependApiUrl } from "@/api";
@@ -6,6 +6,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
+import { formatLocalDateTimeMediumShort } from "@/lib/local-datetime";
 import {
   bulkPermanentlyDeleteMedia,
   emptyRecycleBin,
@@ -14,6 +15,16 @@ import {
   restoreRecycleBinItem,
 } from "../../api";
 import { formatBytes } from "../../lib/format";
+import {
+  recycleBinCanGoNext,
+  recycleBinCanGoPrev,
+  recycleBinHasPages,
+  recycleBinListParams,
+  recycleBinNextOffset,
+  recycleBinOffsetAfterPage,
+  recycleBinPrevOffset,
+  recycleBinRangeLabel,
+} from "../../lib/recycle-bin-page";
 import { RecycleBinDetailModal } from "../recycle-bin-detail-modal";
 import { invalidateGalleryQueries } from "@/features/media/lib/invalidate-gallery";
 
@@ -35,10 +46,11 @@ export function RecycleBinTab() {
     null,
   );
   const [busy, setBusy] = useState(false);
+  const [offset, setOffset] = useState(0);
 
   const recycleQuery = useQuery({
-    queryKey: RECYCLE_KEY,
-    queryFn: () => listRecycleBin({ limit: 200, offset: 0 }),
+    queryKey: [...RECYCLE_KEY, offset],
+    queryFn: () => listRecycleBin(recycleBinListParams(offset)),
   });
   const items = recycleQuery.data?.items ?? null;
   const total = recycleQuery.data?.total ?? 0;
@@ -46,6 +58,12 @@ export function RecycleBinTab() {
   const error = recycleQuery.isError
     ? errorMessage(recycleQuery.error, "Failed to load recycle bin")
     : null;
+
+  useEffect(() => {
+    if (items == null) return;
+    const next = recycleBinOffsetAfterPage(offset, items.length, total);
+    if (next !== offset) setOffset(next);
+  }, [items, offset, total]);
 
   const invalidate = async () => {
     await queryClient.invalidateQueries({ queryKey: RECYCLE_KEY });
@@ -168,6 +186,7 @@ export function RecycleBinTab() {
       }
       setDetailItem(null);
       clearSelection();
+      setOffset(0);
       await invalidate();
     } catch (err) {
       showToast(errorMessage(err, "Empty recycle bin failed"));
@@ -239,7 +258,9 @@ export function RecycleBinTab() {
             </Button>
           )}
           {items !== null && (
-            <span className="admin-page__meta">{total} item(s)</span>
+            <span className="admin-page__meta">
+              {recycleBinRangeLabel(offset, items.length, total)}
+            </span>
           )}
         </div>
         {error && (
@@ -247,9 +268,13 @@ export function RecycleBinTab() {
             <p>{error}</p>
           </Alert>
         )}
-        {!loading && items !== null && items.length === 0 && !error && (
-          <p className="admin-page__meta">Recycle bin is empty.</p>
-        )}
+        {!loading &&
+          items !== null &&
+          items.length === 0 &&
+          !error &&
+          total === 0 && (
+            <p className="admin-page__meta">Recycle bin is empty.</p>
+          )}
         {items !== null && items.length > 0 && (
           <ul className="admin-page__list">
             {items.map((row) => (
@@ -287,11 +312,7 @@ export function RecycleBinTab() {
                         · {row.mimeType} · {formatBytes(row.size)}
                       </span>
                       <span className="admin-page__meta u-mb-1">
-                        Deleted:{" "}
-                        {new Date(row.deletedAt).toLocaleString(undefined, {
-                          dateStyle: "medium",
-                          timeStyle: "short",
-                        })}
+                        Deleted: {formatLocalDateTimeMediumShort(row.deletedAt)}
                       </span>
                     </span>
                   </button>
@@ -319,6 +340,31 @@ export function RecycleBinTab() {
               </li>
             ))}
           </ul>
+        )}
+        {recycleBinHasPages(total) && (
+          <div className="admin-page__form">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={!recycleBinCanGoPrev(offset) || loading || busy}
+              onClick={() => setOffset(recycleBinPrevOffset(offset))}
+            >
+              Previous
+            </Button>
+            <span className="admin-page__meta">
+              {recycleBinRangeLabel(offset, items?.length ?? 0, total)}
+            </span>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={!recycleBinCanGoNext(offset, total) || loading || busy}
+              onClick={() => setOffset(recycleBinNextOffset(offset, total))}
+            >
+              Next
+            </Button>
+          </div>
         )}
       </section>
       {detailItem && (
