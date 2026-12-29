@@ -1,13 +1,7 @@
 import { useState } from "react";
 import { ActivityDetailModal } from "./activity-detail-modal.js";
 import { useActivity } from "./activity-provider";
-
-function formatElapsed(seconds: number | null): string | null {
-  if (seconds == null || seconds < 0) return null;
-  const m = Math.floor(seconds / 60);
-  const s = seconds % 60;
-  return `${m}:${String(s).padStart(2, "0")}`;
-}
+import { formatElapsed } from "./format-elapsed";
 
 /**
  * Fixed bottom-left summary of server-reported activity (indexing, S3 sync).
@@ -23,7 +17,7 @@ export function GlobalActivityOverlay() {
   const syncing = activity.sync.inProgress;
   const faceMatching = activity.faceMatch.inProgress;
 
-  if (!indexing && !syncing && !faceMatching) return null;
+  if (!indexing && !syncing && !faceMatching && !detailOpen) return null;
 
   const indexProgress =
     activity.index.progressTotal > 0
@@ -39,72 +33,76 @@ export function GlobalActivityOverlay() {
       : null;
   const faceElapsed = formatElapsed(face.elapsedSeconds);
 
+  const busy = indexing || syncing || faceMatching;
+
   return (
     <>
-      <div
-        role="button"
-        tabIndex={0}
-        className="activity-overlay activity-overlay--interactive"
-        aria-label="View background activity details"
-        title="Click for full progress"
-        onClick={() => setDetailOpen(true)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            setDetailOpen(true);
-          }
-        }}
-      >
-        {indexing && (
-          <div className="activity-overlay__block">
-            <div className="activity-overlay__title">AI indexing</div>
-            <div className="activity-overlay__meta">
-              {indexProgress && <span>{indexProgress}</span>}
-              {indexProgress && indexElapsed && (
-                <span className="activity-overlay__sep" aria-hidden>
-                  ·
-                </span>
-              )}
-              {indexElapsed && <span>{indexElapsed}</span>}
-              {!indexProgress && !indexElapsed && <span>Running…</span>}
+      {busy && (
+        <div
+          role="button"
+          tabIndex={0}
+          className="activity-overlay activity-overlay--interactive"
+          aria-label="View background activity details"
+          title="Click for full progress"
+          onClick={() => setDetailOpen(true)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              setDetailOpen(true);
+            }
+          }}
+        >
+          {indexing && (
+            <div className="activity-overlay__block">
+              <div className="activity-overlay__title">AI indexing</div>
+              <div className="activity-overlay__meta">
+                {indexProgress && <span>{indexProgress}</span>}
+                {indexProgress && indexElapsed && (
+                  <span className="activity-overlay__sep" aria-hidden>
+                    ·
+                  </span>
+                )}
+                {indexElapsed && <span>{indexElapsed}</span>}
+                {!indexProgress && !indexElapsed && <span>Running…</span>}
+              </div>
             </div>
-          </div>
-        )}
-        {faceMatching && (
-          <div className="activity-overlay__block">
-            <div className="activity-overlay__title">Face matching</div>
-            <div className="activity-overlay__meta">
-              {faceProgress && <span>{faceProgress}</span>}
-              {faceProgress && faceElapsed && (
-                <span className="activity-overlay__sep" aria-hidden>
-                  ·
-                </span>
-              )}
-              {faceElapsed && <span>{faceElapsed}</span>}
-              {!faceProgress && !faceElapsed && <span>Running…</span>}
+          )}
+          {faceMatching && (
+            <div className="activity-overlay__block">
+              <div className="activity-overlay__title">Face matching</div>
+              <div className="activity-overlay__meta">
+                {faceProgress && <span>{faceProgress}</span>}
+                {faceProgress && faceElapsed && (
+                  <span className="activity-overlay__sep" aria-hidden>
+                    ·
+                  </span>
+                )}
+                {faceElapsed && <span>{faceElapsed}</span>}
+                {!faceProgress && !faceElapsed && <span>Running…</span>}
+              </div>
             </div>
-          </div>
-        )}
-        {syncing && (
-          <div className="activity-overlay__block">
-            <div className="activity-overlay__title">S3 sync</div>
-            <div className="activity-overlay__meta">
-              {syncLast?.message ? (
-                <span className="activity-overlay__msg">
-                  {syncLast.message}
-                </span>
-              ) : syncLast && syncLast.total > 0 ? (
-                <span>
-                  {syncLast.current}/{syncLast.total}
-                </span>
-              ) : (
-                <span>Running…</span>
-              )}
+          )}
+          {syncing && (
+            <div className="activity-overlay__block">
+              <div className="activity-overlay__title">S3 sync</div>
+              <div className="activity-overlay__meta">
+                {syncLast?.message ? (
+                  <span className="activity-overlay__msg">
+                    {syncLast.message}
+                  </span>
+                ) : syncLast && syncLast.total > 0 ? (
+                  <span>
+                    {syncLast.current}/{syncLast.total}
+                  </span>
+                ) : (
+                  <span>Running…</span>
+                )}
+              </div>
             </div>
-          </div>
-        )}
-        <div className="activity-overlay__hint">Click for details</div>
-      </div>
+          )}
+          <div className="activity-overlay__hint">Click for details</div>
+        </div>
+      )}
       <ActivityDetailModal
         open={detailOpen}
         onClose={() => setDetailOpen(false)}

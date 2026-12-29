@@ -1,5 +1,7 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, type Dispatch, type SetStateAction } from "react";
 import { errorMessage } from "@/api";
+import { peopleQueryKey } from "../lib/people-query-key";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
 import {
@@ -12,18 +14,17 @@ import {
   removeTagFromMedia,
   updatePerson,
 } from "../api";
-import type { MergeSuggestion, Person } from "./people-types";
+import type { MergeSuggestion, Person } from "../lib/people-types";
 import type { PersonMediaItem } from "./use-people-preview";
 import {
   personDeleteConfirmMessage,
   personFaceTagCount,
   shouldConfirmPersonDelete,
-} from "./person-delete-confirm";
+} from "../components/person-delete-confirm";
 
 interface UsePeopleMutationsOptions {
   selectedId: number | null;
   isAdmin: boolean;
-  fetchPeople: (options?: { silent?: boolean }) => Promise<void>;
   onUpdate?: () => void;
   setSelectedId: (id: number | null) => void;
   setPreviewMedia: Dispatch<SetStateAction<PersonMediaItem[]>>;
@@ -41,7 +42,6 @@ interface UsePeopleMutationsOptions {
 export function usePeopleMutations({
   selectedId,
   isAdmin,
-  fetchPeople,
   onUpdate,
   setSelectedId,
   setPreviewMedia,
@@ -57,6 +57,10 @@ export function usePeopleMutations({
 }: UsePeopleMutationsOptions) {
   const { confirm } = useConfirm();
   const { showToast } = useToast();
+  const queryClient = useQueryClient();
+  const refreshPeople = useCallback(async () => {
+    await queryClient.invalidateQueries({ queryKey: peopleQueryKey });
+  }, [queryClient]);
 
   const handleReassign = useCallback(
     async (mediaId: string, assignTo: number | "new") => {
@@ -70,7 +74,7 @@ export function usePeopleMutations({
           await reassignTagToPerson(mediaId, selectedId, assignTo);
         setPreviewMedia((prev) => prev.filter((m) => m.id !== mediaId));
         setViewingMedia(null);
-        await fetchPeople();
+        await refreshPeople();
         onUpdate?.();
         setSelectedId(nextSelectedId);
       } catch (err) {
@@ -79,7 +83,7 @@ export function usePeopleMutations({
     },
     [
       selectedId,
-      fetchPeople,
+      refreshPeople,
       onUpdate,
       setPreviewMedia,
       setViewingMedia,
@@ -98,7 +102,7 @@ export function usePeopleMutations({
           if (prev?.id === mediaId) return null;
           return prev;
         });
-        await fetchPeople();
+        await refreshPeople();
         onUpdate?.();
       } catch (err) {
         showToast(errorMessage(err, "Failed to remove tag"));
@@ -106,7 +110,7 @@ export function usePeopleMutations({
     },
     [
       selectedId,
-      fetchPeople,
+      refreshPeople,
       onUpdate,
       setPreviewMedia,
       setViewingMedia,
@@ -115,14 +119,18 @@ export function usePeopleMutations({
   );
 
   const handleBulkRemoveFromPhotos = useCallback(
-    async (mediaIds: string[]): Promise<boolean> => {
-      if (!selectedId || mediaIds.length === 0) return false;
+    async (
+      mediaIds: string[],
+    ): Promise<{ removed: boolean; failedIds: string[] }> => {
+      if (!selectedId || mediaIds.length === 0) {
+        return { removed: false, failedIds: [] };
+      }
       const confirmed = await confirm({
         message: `Remove tag from ${mediaIds.length} photo(s)?`,
         confirmLabel: "Remove",
         variant: "danger",
       });
-      if (!confirmed) return false;
+      if (!confirmed) return { removed: false, failedIds: [] };
 
       const results = await Promise.allSettled(
         mediaIds.map((mediaId) => removeTagFromMedia(mediaId, selectedId)),
@@ -131,12 +139,15 @@ export function usePeopleMutations({
         (_, i) => results[i]?.status === "fulfilled",
       );
       const removed = new Set(removedIds);
-      const failed = results.some((r) => r.status === "rejected");
+      const failedIds = mediaIds.filter(
+        (_, i) => results[i]?.status === "rejected",
+      );
+      const failed = failedIds.length > 0;
 
       if (removed.size > 0) {
         setPreviewMedia((prev) => prev.filter((m) => !removed.has(m.id)));
         setViewingMedia((prev) => (prev && removed.has(prev.id) ? null : prev));
-        await fetchPeople();
+        await refreshPeople();
         onUpdate?.();
       }
       if (failed) {
@@ -147,11 +158,11 @@ export function usePeopleMutations({
           ),
         );
       }
-      return removed.size > 0;
+      return { removed: removed.size > 0, failedIds };
     },
     [
       selectedId,
-      fetchPeople,
+      refreshPeople,
       onUpdate,
       setPreviewMedia,
       setViewingMedia,
@@ -167,14 +178,14 @@ export function usePeopleMutations({
         setMergeModal(null);
         setMergeTargetId("");
         setSelectedId(mergeInto);
-        await fetchPeople();
+        await refreshPeople();
         onUpdate?.();
       } catch (err) {
         showToast(errorMessage(err, "Merge failed"));
       }
     },
     [
-      fetchPeople,
+      refreshPeople,
       onUpdate,
       setMergeModal,
       setMergeTargetId,
@@ -188,13 +199,14 @@ export function usePeopleMutations({
       try {
         await createPerson(name);
         setAddModalOpen(false);
-        await fetchPeople();
+        await refreshPeople();
         onUpdate?.();
       } catch (err) {
         showToast(errorMessage(err, "Failed to add person"));
+        throw err;
       }
     },
-    [fetchPeople, onUpdate, setAddModalOpen, showToast],
+    [refreshPeople, onUpdate, setAddModalOpen, showToast],
   );
 
   const handleDeletePerson = useCallback(
@@ -218,7 +230,7 @@ export function usePeopleMutations({
         if (selectedId === person.id) setSelectedId(null);
         setEditModal((m) => (m?.id === person.id ? null : m));
         setMergeModal((m) => (m?.id === person.id ? null : m));
-        await fetchPeople();
+        await refreshPeople();
         onUpdate?.();
       } catch (err) {
         showToast(errorMessage(err, "Failed to delete"));
@@ -227,7 +239,7 @@ export function usePeopleMutations({
     [
       isAdmin,
       selectedId,
-      fetchPeople,
+      refreshPeople,
       onUpdate,
       setSelectedId,
       setEditModal,
@@ -245,7 +257,7 @@ export function usePeopleMutations({
       await updatePerson(editModal.id, name);
       setEditModal(null);
       setEditDraft("");
-      await fetchPeople();
+      await refreshPeople();
       onUpdate?.();
     } catch (err) {
       showToast(errorMessage(err, "Failed to rename"));
@@ -253,7 +265,7 @@ export function usePeopleMutations({
   }, [
     editModal,
     editDraft,
-    fetchPeople,
+    refreshPeople,
     onUpdate,
     setEditModal,
     setEditDraft,

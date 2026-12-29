@@ -11,7 +11,7 @@ import type {
   AdminThumbnailRepairRequest,
   AdminThumbnailRepairResponse,
 } from "@lissner/shared";
-import { apiFetch, apiJson } from "@/api";
+import { apiJson } from "@/api";
 
 export interface PeopleDirectoryEntry {
   personId: number;
@@ -47,7 +47,7 @@ export function createDirectoryPerson(input: {
 
 export function updateDirectoryPerson(
   personId: number,
-  input: { name: string; email?: string; isAdmin?: boolean },
+  input: { name: string; email?: string; isAdmin: boolean },
 ): Promise<PeopleDirectoryEntry> {
   return apiJson<PeopleDirectoryEntry>(`/admin/people-directory/${personId}`, {
     method: "PUT",
@@ -78,8 +78,8 @@ export function getDataExplorerSchema(
 ): Promise<{ schema: DataExplorerColumn[]; count: number }> {
   const q = query?.trim();
   const path = q
-    ? `admin/data-explorer/tables/${table}?q=${encodeURIComponent(q)}`
-    : `admin/data-explorer/tables/${table}`;
+    ? `/admin/data-explorer/tables/${table}?q=${encodeURIComponent(q)}`
+    : `/admin/data-explorer/tables/${table}`;
   return apiJson<{ schema: DataExplorerColumn[]; count: number }>(path);
 }
 
@@ -93,7 +93,7 @@ export function getDataExplorerRows(
   });
   if (params.q && params.q.trim() !== "") query.set("q", params.q.trim());
   return apiJson<Record<string, unknown>[]>(
-    `admin/data-explorer/tables/${table}/rows?${query}`,
+    `/admin/data-explorer/tables/${table}/rows?${query}`,
   );
 }
 
@@ -142,7 +142,7 @@ export function computeAllHashes(): Promise<{
   total: number;
 }> {
   return apiJson<{ computed: number; failed: number; total: number }>(
-    "admin/duplicates/compute-all-hashes",
+    "/admin/duplicates/compute-all-hashes",
     { method: "POST" },
   );
 }
@@ -156,7 +156,7 @@ export function bulkDeleteMediaByIds(
 ): Promise<AdminDuplicatesBulkDeleteResponse> {
   const body: AdminDuplicatesBulkDeleteRequest = { mediaIds };
   return apiJson<AdminDuplicatesBulkDeleteResponse>(
-    "admin/duplicates/bulk-delete",
+    "/admin/duplicates/bulk-delete",
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -189,7 +189,7 @@ export function listRecycleBin(params?: {
   if (params?.offset != null) search.set("offset", String(params.offset));
   const q = search.toString();
   return apiJson<AdminRecycleBinListResponse>(
-    q ? `admin/recycle?${q}` : "admin/recycle",
+    q ? `/admin/recycle?${q}` : "/admin/recycle",
   );
 }
 
@@ -200,10 +200,7 @@ export function restoreRecycleBinItem(mediaId: string): Promise<{ ok: true }> {
 }
 
 export async function permanentlyDeleteMedia(mediaId: string): Promise<void> {
-  const res = await apiFetch(`/admin/recycle/${mediaId}`, { method: "DELETE" });
-  if (!res.ok) {
-    throw new Error(`Permanent delete failed (${res.status})`);
-  }
+  await apiJson(`/admin/recycle/${mediaId}`, { method: "DELETE" });
 }
 
 export function bulkPermanentlyDeleteMedia(

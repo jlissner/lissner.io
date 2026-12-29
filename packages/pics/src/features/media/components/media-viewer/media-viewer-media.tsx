@@ -34,6 +34,7 @@ interface MediaViewerMediaProps {
   canTagFaces: boolean;
   faces: { detected: FaceBox[]; tagged: TaggedFace[] } | null;
   facesLoading: boolean;
+  facesError: string | null;
   showDetectedFaces: boolean;
   imageLayout: ViewerImageLayout | null;
   assigningFace: FaceBox | null;
@@ -76,6 +77,7 @@ export function MediaViewerMedia({
   canTagFaces,
   faces,
   facesLoading,
+  facesError,
   showDetectedFaces,
   imageLayout,
   assigningFace,
@@ -180,6 +182,18 @@ export function MediaViewerMedia({
           }}
         >
           Detecting faces…
+        </p>
+      )}
+      {taggingMode && facesError && (
+        <p
+          role="alert"
+          style={{
+            color: "var(--color-danger)",
+            marginTop: 8,
+            fontSize: "0.875rem",
+          }}
+        >
+          {facesError}
         </p>
       )}
       {assigningFace && imageLayout && (

@@ -45,9 +45,9 @@ items:
       RESIDUALS (deliberately kept manual): duplicate-reviewer (user-triggered
       scan + optimistic local list/decision updates) and the people hooks
       (use-people-preview relies on optimistic setPreviewMedia/setMergeSuggestions;
-      use-people-list migration would change post-mutation loading-flash
-      behavior for little gain). Forcing react-query on these would add code and
-      risk behavior changes — net-negative. Section 5 (media mutation modals:
+      use-people-list now reads the shared ["people"] query). Forcing
+      react-query on the preview hook would add code and risk behavior
+      changes — net-negative. Section 5 (media mutation modals:
       upload-modal, BulkDateModal, inline-assign-bar, reassign-modal) was
       evaluated and ACCEPTED AS RESIDUAL: none read cacheable server state
       (useQuery has nothing to own) and none interact with the query cache
@@ -71,30 +71,30 @@ items:
   - id: debt-002
     category: hotspot
     severity: medium
-    location: ui/src/features/media/components/media-viewer/media-viewer-content.tsx:1
+    location: packages/pics/src/features/media/components/media-viewer/media-viewer-content.tsx:1
     title: Highest churn x size file in the codebase
     detail: >-
-      793 lines and 19 commits in the last 12 months — the top of both the
-      size and churn rankings. Already partially decomposed into sub-hooks and
-      sub-components, but the container still coordinates faces, motion photos,
-      tagging, person assignment, rotation, swipe/tap nav, and fullscreen.
+      Was 793 lines. The viewer container is now 305 lines after earlier
+      decomposition. The largest pics file is people-match-faces-wizard.tsx.
     fingerprint: hotspot-media-viewer-content
     metrics:
-      lines: 793
+      lines: 305
       commits_12mo: 19
     suggestion: >-
-      Extract the person-assignment/tagging flow and the motion-photo handling
-      into dedicated hooks. Note: splitting improves maintainability but does
-      NOT reduce total LOC.
+      No further split of media-viewer-content is required for size. Split
+      larger remaining files only when those files are already being changed.
     effort: medium
     consequences: >-
       Every media-viewer change touches a large multi-concern file, raising
       merge-conflict and regression risk on the most-edited UI surface.
     causes: evolution
     quadrant: inadvertent-prudent
-    status: open
+    status: resolved
+    resolution: >-
+      Viewer content is no longer the 793-line hotspot. Current size is 305
+      lines. Remaining large-file splits are separate work.
     first_detected: 2026-06-05
-    last_detected: 2026-06-05
+    last_detected: 2026-12-29
 
   - id: debt-003
     category: structural_bloat

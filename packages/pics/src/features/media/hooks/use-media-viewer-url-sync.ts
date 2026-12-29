@@ -1,27 +1,42 @@
-import { useCallback, useEffect, useRef, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { getMediaDetails } from "../api";
 import {
-  MEDIA_URL_QUERY_KEY,
   parseMediaIdFromSearchString,
+  searchWithMediaId,
+  searchWithoutMediaId,
 } from "../lib/media-viewer-url";
+import {
+  shouldOpenViewerFromUrl,
+  viewerUrlWriteFromViewingId,
+} from "../lib/media-viewer-url-sync-state";
 import type { MediaItem } from "../components/media-viewer/media-utils";
-
-function currentQueryString(): string {
-  const raw = window.location.search;
-  return raw.startsWith("?") ? raw.slice(1) : raw;
-}
 
 function mediaIdFromWindowLocation(): string | null {
   return parseMediaIdFromSearchString(window.location.search);
 }
 
-function removeMediaParamFromUrl(): void {
-  const params = new URLSearchParams(currentQueryString());
-  params.delete(MEDIA_URL_QUERY_KEY);
+function hrefForSearch(search: string): string {
   const path = window.location.pathname;
-  const qs = params.toString();
-  const full = qs === "" ? path : `${path}?${qs}`;
+  return search === "" ? path : `${path}?${search}`;
+}
+
+function writeSearch(search: string, mode: "push" | "replace"): void {
+  const full = hrefForSearch(search);
+  const current = window.location.pathname + window.location.search;
+  if (full === current) return;
+  if (mode === "push") {
+    window.history.pushState({}, "", full);
+    return;
+  }
   window.history.replaceState({}, "", full);
+}
+
+function writeMediaIdToUrl(mediaId: string, mode: "push" | "replace"): void {
+  writeSearch(searchWithMediaId(window.location.search, mediaId), mode);
+}
+
+function removeMediaParamFromUrl(): void {
+  writeSearch(searchWithoutMediaId(window.location.search), "replace");
 }
 
 interface UseMediaViewerUrlSyncArgs {
@@ -38,39 +53,18 @@ export function useMediaViewerUrlSync({
   onClear,
   items,
 }: UseMediaViewerUrlSyncArgs): { dismissViewing: () => void } {
-  const skipNextUrlWrite = useRef(false);
-  const viewingIdRef = useRef<string | null>(null);
+  const viewingId = viewing?.id ?? null;
+  const viewingIdRef = useRef(viewingId);
+  viewingIdRef.current = viewingId;
 
   useEffect(() => {
-    viewingIdRef.current = viewing?.id ?? null;
-  }, [viewing?.id]);
-
-  useEffect(() => {
-    if (skipNextUrlWrite.current) {
-      skipNextUrlWrite.current = false;
-      return;
-    }
-    const params = new URLSearchParams(currentQueryString());
-    const prevMedia = params.get(MEDIA_URL_QUERY_KEY);
-    const nextId = viewing?.id ?? null;
-
-    if (nextId == null) return;
-    if (prevMedia === nextId) return;
-
-    params.set(MEDIA_URL_QUERY_KEY, nextId);
-    const path = window.location.pathname;
-    const qs = params.toString();
-    const full = qs === "" ? path : `${path}?${qs}`;
-    const currentFull = window.location.pathname + window.location.search;
-    if (full === currentFull) return;
-
-    const openingFirstTime = prevMedia == null || prevMedia === "";
-    if (openingFirstTime) {
-      window.history.pushState({}, "", full);
-    } else {
-      window.history.replaceState({}, "", full);
-    }
-  }, [viewing]);
+    const write = viewerUrlWriteFromViewingId(
+      viewingId,
+      mediaIdFromWindowLocation(),
+    );
+    if (write.type === "none") return;
+    writeMediaIdToUrl(write.mediaId, write.type);
+  }, [viewingId]);
 
   const syncFromUrl = useCallback(
     (clearWhenMissing: boolean) => {
@@ -79,17 +73,16 @@ export function useMediaViewerUrlSync({
         if (clearWhenMissing) onClear();
         return;
       }
-      const found = items.find((i) => i.id === urlId);
+      if (!shouldOpenViewerFromUrl(urlId, viewingIdRef.current)) return;
+      const found = items.find((item) => item.id === urlId);
       if (found) {
-        skipNextUrlWrite.current = true;
         onOpenItem(found);
         return;
       }
-      if (viewingIdRef.current === urlId) return;
       void getMediaDetails(urlId)
         .then((details) => {
           if (mediaIdFromWindowLocation() !== urlId) return;
-          skipNextUrlWrite.current = true;
+          if (!shouldOpenViewerFromUrl(urlId, viewingIdRef.current)) return;
           onOpenItem(details);
         })
         .catch((err) => {
@@ -116,7 +109,6 @@ export function useMediaViewerUrlSync({
 
   const dismissViewing = useCallback(() => {
     removeMediaParamFromUrl();
-    skipNextUrlWrite.current = true;
     onClear();
   }, [onClear]);
 

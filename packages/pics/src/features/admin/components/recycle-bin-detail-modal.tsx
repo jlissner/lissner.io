@@ -8,6 +8,7 @@ import {
   ModalRoot,
   ModalTitle,
 } from "@/components/ui/modal";
+import { formatLocalDateTimeMediumShort } from "@/lib/local-datetime";
 import { formatBytes } from "../lib/format";
 
 const isVideoMime = (mimeType: string): boolean =>
@@ -73,21 +74,11 @@ export function RecycleBinDetailModal({
             </div>
             <div>
               <dt>Uploaded</dt>
-              <dd>
-                {new Date(item.uploadedAt).toLocaleString(undefined, {
-                  dateStyle: "medium",
-                  timeStyle: "short",
-                })}
-              </dd>
+              <dd>{formatLocalDateTimeMediumShort(item.uploadedAt)}</dd>
             </div>
             <div>
               <dt>Deleted</dt>
-              <dd>
-                {new Date(item.deletedAt).toLocaleString(undefined, {
-                  dateStyle: "medium",
-                  timeStyle: "short",
-                })}
-              </dd>
+              <dd>{formatLocalDateTimeMediumShort(item.deletedAt)}</dd>
             </div>
           </dl>
         </ModalBody>

@@ -13,12 +13,14 @@ interface BulkDateModalProps {
   mediaIds: string[];
   onClose: () => void;
   onDone: () => void;
+  onPartial?: () => void;
 }
 
 export function BulkDateModal({
   mediaIds,
   onClose,
   onDone,
+  onPartial,
 }: BulkDateModalProps) {
   const [date, setDate] = useState("");
   const [time, setTime] = useState("");
@@ -64,6 +66,8 @@ export function BulkDateModal({
       const result = await bulkPatchDateTaken(mediaIds, at.toISOString());
       if (result.failed > 0) {
         setError(`Updated ${result.succeeded}, failed ${result.failed}.`);
+        onPartial?.();
+        return;
       }
       onDone();
     } catch {
@@ -71,7 +75,7 @@ export function BulkDateModal({
     } finally {
       setSaving(false);
     }
-  }, [date, time, mediaIds, onDone]);
+  }, [date, time, mediaIds, onDone, onPartial]);
 
   const handleClear = useCallback(async () => {
     setError(null);
@@ -80,6 +84,8 @@ export function BulkDateModal({
       const result = await bulkPatchDateTaken(mediaIds, null);
       if (result.failed > 0) {
         setError(`Cleared ${result.succeeded}, failed ${result.failed}.`);
+        onPartial?.();
+        return;
       }
       onDone();
     } catch {
@@ -87,7 +93,7 @@ export function BulkDateModal({
     } finally {
       setSaving(false);
     }
-  }, [mediaIds, onDone]);
+  }, [mediaIds, onDone, onPartial]);
 
   return (
     <ModalRoot onBackdropClick={saving ? () => {} : onClose}>

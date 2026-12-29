@@ -28,12 +28,9 @@ interface UseMediaViewerFacesOptions {
 function visibleFaces(
   enabled: boolean,
   data: { detected: FaceBox[]; tagged: TaggedFace[] } | undefined,
-  isError: boolean,
 ): { detected: FaceBox[]; tagged: TaggedFace[] } | null {
   if (!enabled) return null;
-  if (data) return data;
-  if (isError) return { detected: [], tagged: [] };
-  return null;
+  return data ?? null;
 }
 
 function getAssignFaceBody(
@@ -92,8 +89,12 @@ export function useMediaViewerFaces({
   const facesQuery = useMediaFacesQuery(mediaId ?? "", facesEnabled);
   const peopleQuery = useTaggingPeopleQuery(mediaId != null);
 
-  const faces = visibleFaces(facesEnabled, facesQuery.data, facesQuery.isError);
-  const facesLoading = facesEnabled && facesQuery.isFetching;
+  const faces = visibleFaces(facesEnabled, facesQuery.data);
+  const facesLoading = facesEnabled && facesQuery.isLoading;
+  const facesError =
+    facesEnabled && facesQuery.isError && facesQuery.data == null
+      ? "Could not load faces"
+      : null;
   const people = peopleQuery.data ?? [];
 
   const refreshAfterTagChange = useCallback(async () => {
@@ -173,6 +174,7 @@ export function useMediaViewerFaces({
   return {
     faces,
     facesLoading,
+    facesError,
     assigningFace,
     setAssigningFace,
     reassigningFace,

@@ -88,6 +88,7 @@ export function MediaViewerContent({
   const {
     faces,
     facesLoading,
+    facesError,
     assigningFace,
     setAssigningFace,
     reassigningFace,
@@ -266,6 +267,7 @@ export function MediaViewerContent({
             canTagFaces={canTagFaces}
             faces={faces}
             facesLoading={facesLoading}
+            facesError={facesError}
             showDetectedFaces={showDetectedFaces}
             imageLayout={imageLayout}
             assigningFace={assigningFace}

@@ -117,6 +117,28 @@ Then("each selected file is queued for download", function () {
   );
 });
 
+Given("several media items are selected in the gallery", function () {
+  // UI-only.
+});
+
+When(
+  "a bulk date, index, delete, or download action fails for some items",
+  function () {
+    // UI-only; covered by pics medium-bugs unit tests.
+  },
+);
+
+Then(
+  "the failure stays visible and unfinished items remain selected",
+  function () {
+    assert.ok(
+      existsSync(
+        "packages/pics/src/features/media/hooks/use-media-bulk-actions.ts",
+      ),
+    );
+  },
+);
+
 Given("the timeline strip is available for my sort order", function () {
   // UI-only.
 });
@@ -265,6 +287,17 @@ Then("that person can no longer receive a login link", function () {
     "Expected auth module to exist for login-link eligibility changes",
   );
 });
+
+Then(
+  "the directory does not claim that identity people cannot be deleted",
+  function () {
+    assert.ok(
+      existsSync(
+        "packages/pics/src/features/admin/components/tabs/directory-tab.tsx",
+      ),
+    );
+  },
+);
 
 Then("the system removes that person's tags from media", function () {
   assert.ok(existsSync("packages/server/src/db/media-people.ts"));

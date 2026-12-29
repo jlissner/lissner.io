@@ -50,7 +50,7 @@ describe("Gherkin: People and face assignment (features/people/people-and-faces.
   );
 
   it.todo(
-    "Scenario: Cancel mass remove face tags — see packages/pics/src/features/people/components/use-people-mutations.ts",
+    "Scenario: Cancel mass remove face tags — see packages/pics/src/features/people/hooks/use-people-mutations.ts",
   );
 
   it.todo(

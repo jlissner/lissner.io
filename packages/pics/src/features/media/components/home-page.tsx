@@ -19,6 +19,8 @@ export function HomePage() {
     searching,
     sortBy,
     setSortBy,
+    personId,
+    setPersonId,
     toolbarError,
     handleIndex,
     indexPolling,
@@ -77,6 +79,14 @@ export function HomePage() {
         bulkDeleting={bulkAction === "deleting"}
         bulkIndexing={bulkAction === "indexing"}
       />
+      {personId != null && (
+        <p className="toolbar__status">
+          Showing photos for one person.{" "}
+          <button type="button" onClick={() => setPersonId(null)}>
+            Clear person filter
+          </button>
+        </p>
+      )}
       <div className="home-content">
         <div ref={scrollContainerRef} className="home-content__scroll">
           {showInitialLoading && <p className="empty">Loading…</p>}
@@ -127,6 +137,7 @@ export function HomePage() {
           mediaIds={Array.from(selected)}
           onClose={() => setBulkDateOpen(false)}
           onDone={handleBulkDateDone}
+          onPartial={handleGalleryUpdate}
         />
       )}
       {bulkTagsOpen && selected.size > 0 && (

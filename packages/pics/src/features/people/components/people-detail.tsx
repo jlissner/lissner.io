@@ -8,8 +8,8 @@ import {
 } from "@/features/media/components/media-viewer/media-utils";
 import { PixelMpOrImageVideoPreview } from "@/features/media/components/media-viewer/pixel-mp-preview";
 import { isPlaceholderPersonName } from "@lissner/shared";
-import type { MergeSuggestion } from "./people-types";
-import type { PersonMediaItem } from "./use-people-preview";
+import type { MergeSuggestion } from "../lib/people-types";
+import type { PersonMediaItem } from "../hooks/use-people-preview";
 import {
   PERSON_PREVIEW_PAGE_SIZE,
   hasMorePersonPhotos,
@@ -29,7 +29,11 @@ interface PeopleDetailProps {
   onMergeIntoSuggestion: (mergeIntoPersonId: number) => void;
   onViewAllPhotos?: (personId: number) => void;
   onPhotoClick: (m: MediaItem) => void;
-  onBulkRemoveTags: (mediaIds: string[]) => boolean | Promise<boolean>;
+  onBulkRemoveTags: (
+    mediaIds: string[],
+  ) =>
+    | { removed: boolean; failedIds: string[] }
+    | Promise<{ removed: boolean; failedIds: string[] }>;
   onLoadMorePreview: () => void | Promise<void>;
   onBack?: () => void;
 }
@@ -133,8 +137,12 @@ export function PeopleDetail({
   const handleRemoveTags = useCallback(() => {
     const ids = [...selected];
     if (ids.length === 0) return;
-    void Promise.resolve(onBulkRemoveTags(ids)).then((removed) => {
-      if (removed) exitSelection();
+    void Promise.resolve(onBulkRemoveTags(ids)).then((result) => {
+      if (result.failedIds.length > 0) {
+        setSelected(new Set(result.failedIds));
+        return;
+      }
+      if (result.removed) exitSelection();
     });
   }, [selected, onBulkRemoveTags, exitSelection]);
 

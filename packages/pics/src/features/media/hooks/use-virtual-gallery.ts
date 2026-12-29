@@ -4,6 +4,7 @@ import {
   buildGalleryRows,
   monthsFromDays,
   pageIndicesForRows,
+  rowIndexForItem,
   rowIndexForMonth,
 } from "../lib/gallery-rows";
 import { pageIndexForItem } from "../lib/gallery-grid";
@@ -90,18 +91,29 @@ export function useVirtualGallery({
     [rows, virtualizer],
   );
 
+  const jumpToIndex = useCallback(
+    (index: number) => {
+      const rowIndex = rowIndexForItem(rows, index);
+      if (rowIndex < 0) return;
+      virtualizer.scrollToIndex(rowIndex, { align: "center" });
+    },
+    [rows, virtualizer],
+  );
+
   return {
     rows,
     virtualizer,
     virtualRows,
     metrics,
     months,
+    days: timeline.days,
     total: timeline.total,
     getItemAtIndex,
     findLoadedIndex,
     loadedItems,
     resolveItems,
     jumpToMonth,
+    jumpToIndex,
     /** Only the manifest gates the empty/loading states; pages fill in beneath. */
     loading: timeline.loading,
     loadingPages,

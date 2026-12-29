@@ -224,12 +224,14 @@ export function getUploadActionLabel(params: {
 export function isUploadActionDisabled(params: {
   uploading: boolean;
   checkLoading: boolean;
+  checkFailed?: boolean;
   hasConflicts: boolean;
   choicesComplete: boolean;
 }): boolean {
   return (
     params.uploading ||
     params.checkLoading ||
+    params.checkFailed === true ||
     (params.hasConflicts && !params.choicesComplete)
   );
 }

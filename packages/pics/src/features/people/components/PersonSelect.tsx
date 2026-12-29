@@ -186,6 +186,7 @@ export function PersonSelect({
 
     if (e.key === "Escape") {
       e.preventDefault();
+      e.stopPropagation();
       setIsOpen(false);
       setActiveIndex(0);
       return;

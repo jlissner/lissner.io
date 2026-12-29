@@ -1,4 +1,4 @@
-import type { Person } from "./people-types";
+import type { Person } from "../lib/people-types";
 
 export const personFaceTagCount = (person: Person): number =>
   person.faceTagCount ?? person.photoCount ?? 0;

@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import {
   lazy,
   Suspense,
@@ -9,12 +10,14 @@ import {
   type ReactNode,
 } from "react";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
 import { NavMenu, NavMenuItem } from "@/components/ui/nav-menu";
 import { GlobalActivityOverlay } from "@/components/activity/global-activity-overlay";
 import { UploadModal } from "@/features/media/components/upload-modal";
 import { useAuth } from "@/features/auth/hooks/use-auth";
 import { NAV_ITEMS, pageToPath, pathToPage, type PageId } from "@/config/nav";
 import { searchStringForPageNav } from "@/config/page-url";
+import { invalidateGalleryQueries } from "@/features/media/lib/invalidate-gallery";
 
 const HomePage = lazy(async () => {
   const m = await import("@/features/media/components/home-page");
@@ -36,6 +39,8 @@ function buildPathWithSearch(path: string, search?: string): string {
 
 export function AuthenticatedApp() {
   const { user, logout } = useAuth();
+  const { showToast } = useToast();
+  const queryClient = useQueryClient();
   const canLogOut = user != null;
   const [page, setPage] = useState<PageId>(() =>
     pathToPage(window.location.pathname),
@@ -60,8 +65,8 @@ export function AuthenticatedApp() {
   }, []);
 
   const fetchItems = useCallback(() => {
-    window.dispatchEvent(new CustomEvent("home-refresh"));
-  }, []);
+    invalidateGalleryQueries(queryClient);
+  }, [queryClient]);
 
   const handleOpenUploadModal = useCallback(() => setUploadModalOpen(true), []);
   const handleCloseUploadModal = useCallback(
@@ -104,6 +109,9 @@ export function AuthenticatedApp() {
   if (page === "admin" && user?.isAdmin) {
     mainPage = <AdminPage onSyncComplete={fetchItems} />;
   }
+  if (page === "admin" && user != null && !user.isAdmin) {
+    mainPage = <p className="u-pad">Admin access required.</p>;
+  }
 
   const userInitial = user?.email?.[0]?.toUpperCase() ?? "?";
 
@@ -141,7 +149,9 @@ export function AuthenticatedApp() {
                         className="header__logout"
                         onClick={() => {
                           setShowUserMenu(false);
-                          void logout();
+                          void logout().catch(() => {
+                            showToast("Could not log out");
+                          });
                         }}
                       >
                         Log out

@@ -6,6 +6,8 @@ import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
 import { runBulkIndex } from "@/features/media/api";
 import { MEDIA_URL_QUERY_KEY } from "@/features/media/lib/media-viewer-url";
+import { invalidateGalleryQueries } from "@/features/media/lib/invalidate-gallery";
+import { formatLocalDateTimeMediumShort } from "@/lib/local-datetime";
 import {
   clearMediaFileIssue,
   listMediaFileIssues,
@@ -67,6 +69,7 @@ export function FileIssuesTab() {
     try {
       await permanentlyDeleteMedia(mediaId);
       await invalidateFileIssues();
+      invalidateGalleryQueries(queryClient);
     } catch (err) {
       showToast(errorMessage(err, "Delete failed"));
     }
@@ -126,11 +129,7 @@ export function FileIssuesTab() {
                 </div>
                 {row.issueAt != null && row.issueAt !== "" && (
                   <p className="admin-page__meta u-mb-1">
-                    Flagged:{" "}
-                    {new Date(row.issueAt).toLocaleString(undefined, {
-                      dateStyle: "medium",
-                      timeStyle: "short",
-                    })}
+                    Flagged: {formatLocalDateTimeMediumShort(row.issueAt)}
                   </p>
                 )}
                 {row.issueDetail != null && row.issueDetail !== "" && (

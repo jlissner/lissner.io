@@ -198,7 +198,7 @@ When(
     );
     assert.ok(
       existsSync(
-        "packages/pics/src/features/people/components/use-people-mutations.ts",
+        "packages/pics/src/features/people/hooks/use-people-mutations.ts",
       ),
       "Expected people mutations with bulk remove",
     );
@@ -208,7 +208,7 @@ When(
 Then("those photos no longer appear in that person's preview", function () {
   assert.ok(
     existsSync(
-      "packages/pics/src/features/people/components/use-people-mutations.ts",
+      "packages/pics/src/features/people/hooks/use-people-mutations.ts",
     ),
   );
 });
@@ -225,7 +225,7 @@ When(
   function () {
     assert.ok(
       existsSync(
-        "packages/pics/src/features/people/components/use-people-mutations.ts",
+        "packages/pics/src/features/people/hooks/use-people-mutations.ts",
       ),
       "Expected confirm-gated bulk remove",
     );

@@ -42,17 +42,24 @@ export function HomePageHeaderBar({
     <div className="header-bar">
       <div className="header-bar__main">
         {selectedCount > 0 ? (
-          <MediaListBulkActions
-            count={selectedCount}
-            onDownload={onBulkDownload}
-            onDelete={onBulkDelete}
-            onIndex={onBulkIndex}
-            onDateTaken={onBulkDateTaken}
-            onAddTags={onBulkAddTags}
-            onCancel={onCancelSelection}
-            deleting={bulkDeleting}
-            indexing={bulkIndexing}
-          />
+          <>
+            <MediaListBulkActions
+              count={selectedCount}
+              onDownload={onBulkDownload}
+              onDelete={onBulkDelete}
+              onIndex={onBulkIndex}
+              onDateTaken={onBulkDateTaken}
+              onAddTags={onBulkAddTags}
+              onCancel={onCancelSelection}
+              deleting={bulkDeleting}
+              indexing={bulkIndexing}
+            />
+            {toolbarError && (
+              <p className="toolbar__status toolbar__status--danger">
+                {toolbarError}
+              </p>
+            )}
+          </>
         ) : (
           <HomePageToolbar
             committedSearchQuery={committedSearchQuery}

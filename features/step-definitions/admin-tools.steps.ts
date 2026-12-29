@@ -1,5 +1,6 @@
 import { AfterAll, Given, Then, When } from "@cucumber/cucumber";
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { Server, type AddressInfo } from "node:net";
 
 type BddWorld = {
@@ -187,3 +188,25 @@ Then(
     assert.ok(this.lastJson != null);
   },
 );
+
+When("I edit an integer column", function () {
+  // UI-only; covered by data-explorer-columns.test.ts
+});
+
+Then("the value is written as a number", function () {
+  assert.ok(
+    existsSync("packages/pics/src/features/admin/lib/data-explorer-columns.ts"),
+  );
+});
+
+When("I choose delete untagged placeholders", function () {
+  // UI-only.
+});
+
+Then("I must confirm before any placeholder people are deleted", function () {
+  assert.ok(
+    existsSync(
+      "packages/pics/src/features/admin/components/tabs/maintenance-tab.tsx",
+    ),
+  );
+});

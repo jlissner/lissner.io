@@ -34,6 +34,7 @@ export function UploadModal({ onClose, onUploadComplete }: UploadModalProps) {
   const [error, setError] = useState<string | null>(null);
   const [nameConflicts, setNameConflicts] = useState<UploadNameConflict[]>([]);
   const [checkLoading, setCheckLoading] = useState(false);
+  const [checkFailed, setCheckFailed] = useState(false);
   const [conflictDecisions, setConflictDecisions] = useState<
     DuplicateConflictDecision[]
   >([]);
@@ -75,11 +76,13 @@ export function UploadModal({ onClose, onUploadComplete }: UploadModalProps) {
     if (!pendingFiles.length) {
       setNameConflicts([]);
       setCheckLoading(false);
+      setCheckFailed(false);
       return;
     }
     const names = pendingFiles.map((f) => f.name);
     const ac = new AbortController();
     setCheckLoading(true);
+    setCheckFailed(false);
     void apiJson<{ conflicts?: UploadNameConflict[] }>(
       "/media/upload/check-names",
       {
@@ -91,11 +94,14 @@ export function UploadModal({ onClose, onUploadComplete }: UploadModalProps) {
     )
       .then((data) => {
         setNameConflicts(Array.isArray(data.conflicts) ? data.conflicts : []);
+        setCheckFailed(false);
       })
       .catch((err) => {
         if (ac.signal.aborted) return;
         console.error({ err }, "Upload name conflict check failed");
         setNameConflicts([]);
+        setCheckFailed(true);
+        setError("Name check failed. Try again before uploading.");
       })
       .finally(() => {
         if (!ac.signal.aborted) setCheckLoading(false);
@@ -131,7 +137,8 @@ export function UploadModal({ onClose, onUploadComplete }: UploadModalProps) {
   );
 
   const handleUpload = useCallback(async () => {
-    if (!pendingFiles.length || uploading || checkLoading) return;
+    if (!pendingFiles.length || uploading || checkLoading || checkFailed)
+      return;
     const hasConflicts = nameConflicts.length > 0;
     if (
       hasConflicts &&
@@ -184,6 +191,7 @@ export function UploadModal({ onClose, onUploadComplete }: UploadModalProps) {
     pendingFiles,
     uploading,
     checkLoading,
+    checkFailed,
     nameConflicts,
     conflictDecisions,
     onUploadComplete,
@@ -327,6 +335,7 @@ export function UploadModal({ onClose, onUploadComplete }: UploadModalProps) {
                 disabled={isUploadActionDisabled({
                   uploading,
                   checkLoading,
+                  checkFailed,
                   hasConflicts,
                   choicesComplete,
                 })}

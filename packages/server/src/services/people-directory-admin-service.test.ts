@@ -25,6 +25,7 @@ import {
   createDirectoryPerson,
   deleteDirectoryPerson,
   listDirectory,
+  updateDirectoryPerson,
 } from "./people-directory-admin-service.js";
 import { HttpError } from "../lib/http-error.js";
 
@@ -233,5 +234,58 @@ describe("people-directory-admin-service", () => {
         },
       ],
     });
+  });
+
+  it("does not demote admin when isAdmin is omitted from an update", async () => {
+    vi.mocked(mediaDb.getAllPersonIds).mockResolvedValue([2]);
+    vi.mocked(mediaDb.getPersonNames).mockResolvedValue(new Map([[2, "Bob"]]));
+    vi.mocked(mediaDb.setPersonName).mockResolvedValue(undefined);
+    vi.mocked(authDb.getUsers).mockResolvedValue([]);
+    vi.mocked(authDb.getWhitelist).mockResolvedValue([
+      {
+        id: 200,
+        email: "bob@example.com",
+        isAdmin: true,
+        invitedAt: "t",
+        personId: 2,
+      },
+    ]);
+
+    const result = await updateDirectoryPerson({
+      personId: 2,
+      name: "Bob",
+    });
+
+    expect(result.ok).toBe(true);
+    expect(authDb.upsertWhitelistEntryByEmail).not.toHaveBeenCalled();
+  });
+
+  it("revokes whitelist login when update email is blank", async () => {
+    vi.mocked(mediaDb.getAllPersonIds).mockResolvedValue([2]);
+    vi.mocked(mediaDb.getPersonNames).mockResolvedValue(new Map([[2, "Bob"]]));
+    vi.mocked(mediaDb.setPersonName).mockResolvedValue(undefined);
+    vi.mocked(authDb.getUsers).mockResolvedValueOnce([]).mockResolvedValue([]);
+    vi.mocked(authDb.getWhitelist)
+      .mockResolvedValueOnce([
+        {
+          id: 200,
+          email: "bob@example.com",
+          isAdmin: true,
+          invitedAt: "t",
+          personId: 2,
+        },
+      ])
+      .mockResolvedValue([]);
+    vi.mocked(authDb.deleteWhitelistByPersonId).mockResolvedValue(1);
+
+    const result = await updateDirectoryPerson({
+      personId: 2,
+      name: "Bob",
+      email: "",
+      isAdmin: false,
+    });
+
+    expect(authDb.deleteWhitelistByPersonId).toHaveBeenCalledWith(2);
+    expect(result.ok).toBe(true);
   });
 });

@@ -1,3 +1,5 @@
+import { formatLocalDateTimeMediumShort } from "@/lib/local-datetime";
+
 export function formatBytes(bytes: number): string {
   const steps = [
     { threshold: 1024 ** 4, label: "TB" },
@@ -16,12 +18,7 @@ export function formatBytes(bytes: number): string {
 }
 
 export function formatBackupDisplayDate(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
+  return formatLocalDateTimeMediumShort(iso);
 }
 
 export function fileIssueCodeLabel(code: string): string {

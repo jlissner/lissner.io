@@ -14,6 +14,7 @@ export function useGridMetrics(
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
+    setContentWidth(el.clientWidth);
     const observer = new ResizeObserver((entries) => {
       const entry = entries[0];
       if (!entry) return;
